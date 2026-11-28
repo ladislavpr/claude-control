@@ -627,3 +627,116 @@ describe("public API tmux handling", () => {
     );
   });
 });
+
+// ── raiseSession ────────────────────────────────────────────────────────────
+
+describe("raiseSession", () => {
+  const baseInfo = {
+    appName: "iTerm2",
+    processName: "iTerm2",
+    pid: 42000,
+    inTmux: false,
+    tty: "/dev/ttys007",
+  };
+
+  beforeEach(() => {
+    vi.resetModules();
+  });
+
+  function mockExec(stdout: string) {
+    const execMock = vi.fn().mockImplementation((...args: unknown[]) => {
+      const callback = args[args.length - 1] as (error: null, result: { stdout: string; stderr: string }) => void;
+      callback(null, { stdout, stderr: "" });
+    });
+    vi.doMock("child_process", () => ({ execFile: execMock }));
+    return execMock;
+  }
+
+  function osascriptOf(execMock: ReturnType<typeof vi.fn>): string {
+    const call = execMock.mock.calls.find((c) => c[0] === "osascript");
+    return call![1][1] as string;
+  }
+
+  it.each([
+    ["iterm", "if tty of aSession is"],
+    ["terminal-app", "if tty of aTab is"],
+  ] as const)("raises the %s window without activating the app", async (app, ttyCheck) => {
+    const execMock = mockExec("true\n");
+    const { raiseSession } = await import("./adapters");
+
+    expect(await raiseSession({ ...baseInfo, app })).toBe(true);
+
+    const script = osascriptOf(execMock);
+    expect(script).toContain(`${ttyCheck} "/dev/ttys007" then`);
+    expect(script).toContain("if miniaturized of aWindow or not (visible of aWindow) then return false");
+    expect(script).not.toContain("activate");
+  });
+
+  it("resolves false when the script finds no visible window for the tty", async () => {
+    mockExec("false\n");
+    const { raiseSession } = await import("./adapters");
+
+    expect(await raiseSession({ ...baseInfo, app: "iterm" })).toBe(false);
+  });
+
+  it("skips Terminal.app windows whose tabs cannot be read (a window that is closing)", async () => {
+    const execMock = mockExec("true\n");
+    const { raiseSession } = await import("./adapters");
+
+    await raiseSession({ ...baseInfo, app: "terminal-app" });
+
+    expect(osascriptOf(execMock)).toMatch(/try\s+set windowTabs to tabs of aWindow\s+end try/);
+  });
+
+  it("does nothing for a terminal that cannot raise a window without activating, not even in tmux", async () => {
+    const execMock = mockExec("");
+    const { raiseSession } = await import("./adapters");
+
+    const raised = await raiseSession({
+      ...baseInfo,
+      app: "ghostty",
+      inTmux: true,
+      tmux: {
+        paneId: "%5",
+        sessionName: "main",
+        windowIndex: 1,
+        paneIndex: 0,
+        target: "main:1.0",
+        clientPid: 500,
+        clientTty: "/dev/ttys003",
+      },
+    });
+
+    expect(raised).toBe(false);
+    expect(execMock).not.toHaveBeenCalled();
+  });
+
+  it("selects the tmux pane and raises the tab of the tmux client", async () => {
+    const execMock = mockExec("true\n");
+    const { raiseSession } = await import("./adapters");
+
+    await raiseSession({
+      ...baseInfo,
+      app: "iterm",
+      inTmux: true,
+      tty: "/dev/ttys005",
+      tmux: {
+        paneId: "%5",
+        sessionName: "main",
+        windowIndex: 1,
+        paneIndex: 0,
+        target: "main:1.0",
+        clientPid: 500,
+        clientTty: "/dev/ttys003",
+      },
+    });
+
+    expect(execMock).toHaveBeenCalledWith(
+      expect.stringContaining("tmux"),
+      ["select-pane", "-t", "%5"],
+      expect.any(Object),
+      expect.any(Function),
+    );
+    expect(osascriptOf(execMock)).toContain('if tty of aSession is "/dev/ttys003" then');
+  });
+});

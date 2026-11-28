@@ -11,6 +11,7 @@ import {
   detectAllTmuxPanes,
   detectTerminal,
   focusSession,
+  raiseSession,
   sendKeystroke,
   sendText,
 } from "@/lib/terminal";
@@ -19,7 +20,16 @@ import { isClaudeProcess } from "@/lib/process-utils";
 
 const execFileAsync = promisify(execFile);
 
-type ActionType = "focus" | "iterm" | "editor" | "finder" | "git-gui" | "send-message" | "send-keystroke" | "open-url";
+type ActionType =
+  | "focus"
+  | "raise"
+  | "iterm"
+  | "editor"
+  | "finder"
+  | "git-gui"
+  | "send-message"
+  | "send-keystroke"
+  | "open-url";
 
 /**
  * Move the frontmost window of an app to a target screen.
@@ -127,6 +137,14 @@ export async function POST(request: Request) {
         const info = await detectTerminal(pid, tree, panes);
         await focusSession(info);
         break;
+      }
+      case "raise": {
+        if (typeof pid !== "number" || pid <= 0) {
+          return NextResponse.json({ error: "Missing pid for raise action" }, { status: 400 });
+        }
+        const [tree, panes] = await Promise.all([buildProcessTree(), detectAllTmuxPanes()]);
+        const info = await detectTerminal(pid, tree, panes);
+        return NextResponse.json({ ok: true, raised: await raiseSession(info) });
       }
       case "editor": {
         const config = await loadConfig();

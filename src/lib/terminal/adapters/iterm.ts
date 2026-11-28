@@ -38,11 +38,42 @@ function focusScript(ttyPath: string): string {
 end tell`;
 }
 
+/**
+ * Like focusScript, but without `activate`: `select` reorders the window to the front of the
+ * screen while iTerm stays in the background. Prints "true" when the session was raised.
+ */
+export function raiseScript(ttyPath: string): string {
+  const safeTty = escapeForAppleScript(ttyPath);
+  return `tell application "iTerm"
+  repeat with aWindow in windows
+    repeat with aTab in tabs of aWindow
+      repeat with aSession in sessions of aTab
+        if tty of aSession is "${safeTty}" then
+          if miniaturized of aWindow or not (visible of aWindow) then return false
+          select aTab
+          select aSession
+          select aWindow
+          return true
+        end if
+      end repeat
+    end repeat
+  end repeat
+  return false
+end tell`;
+}
+
 export const itermAdapter: TerminalAdapter = {
   async focus(info: TerminalInfo): Promise<void> {
     if (await tryFocusItermSession(info.tty)) return;
 
     await execFileAsync("osascript", ["-e", focusScript(info.tty)], { timeout: OSASCRIPT_TIMEOUT_MS });
+  },
+
+  async raise(info: TerminalInfo): Promise<boolean> {
+    const { stdout } = await execFileAsync("osascript", ["-e", raiseScript(info.tty)], {
+      timeout: OSASCRIPT_TIMEOUT_MS,
+    });
+    return stdout.trim() === "true";
   },
 
   async sendText(info: TerminalInfo, text: string): Promise<void> {

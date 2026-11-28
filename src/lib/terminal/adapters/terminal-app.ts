@@ -33,9 +33,42 @@ function focusScript(ttyPath: string): string {
 end tell`;
 }
 
+/**
+ * Like focusScript, but without `activate`: setting the window's index reorders it to the front
+ * of the screen while Terminal stays in the background. Prints "true" when the session was raised.
+ */
+export function raiseScript(ttyPath: string): string {
+  const safeTty = escapeForAppleScript(ttyPath);
+  // A window that is closing has no tabs and `tabs of` throws: skip it instead of failing.
+  return `tell application "Terminal"
+  repeat with aWindow in windows
+    set windowTabs to {}
+    try
+      set windowTabs to tabs of aWindow
+    end try
+    repeat with aTab in windowTabs
+      if tty of aTab is "${safeTty}" then
+        if miniaturized of aWindow or not (visible of aWindow) then return false
+        set selected tab of aWindow to aTab
+        set index of aWindow to 1
+        return true
+      end if
+    end repeat
+  end repeat
+  return false
+end tell`;
+}
+
 export const terminalAppAdapter: TerminalAdapter = {
   async focus(info: TerminalInfo): Promise<void> {
     await execFileAsync("osascript", ["-e", focusScript(info.tty)], { timeout: OSASCRIPT_TIMEOUT_MS });
+  },
+
+  async raise(info: TerminalInfo): Promise<boolean> {
+    const { stdout } = await execFileAsync("osascript", ["-e", raiseScript(info.tty)], {
+      timeout: OSASCRIPT_TIMEOUT_MS,
+    });
+    return stdout.trim() === "true";
   },
 
   async sendText(info: TerminalInfo, text: string): Promise<void> {

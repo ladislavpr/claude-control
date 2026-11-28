@@ -11,6 +11,7 @@ import { useDesktopNotification } from "@/hooks/useDesktopNotification";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 import { useNotificationSound } from "@/hooks/useNotificationSound";
 import { usePrStatus } from "@/hooks/usePrStatus";
+import { useRaiseSelectedSession } from "@/hooks/useRaiseSelectedSession";
 import { useSessions } from "@/hooks/useSessions";
 import { useSettings } from "@/hooks/useSettings";
 import { flattenGroupedSessions } from "@/lib/group-sessions";
@@ -167,6 +168,7 @@ export default function Dashboard() {
     hideStale,
     onToggleHideStale: handleToggleHideStale,
   });
+  useRaiseSelectedSession(selectedSession?.pid);
 
   // Clear stale-session selection when toggled into hidden state
   useEffect(() => {

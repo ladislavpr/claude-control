@@ -27,4 +27,11 @@ export interface TerminalAdapter {
 
   /** Close the terminal tab/pane containing this session. Optional — not all terminals support it. */
   closeSession?(info: TerminalInfo): Promise<void>;
+
+  /**
+   * Bring the window/tab containing this session to the front without activating the terminal
+   * app, so the keyboard stays where it is. Resolves false when the session's window was not
+   * found or is minimized. Optional: only terminals that can raise a window without activation.
+   */
+  raise?(info: TerminalInfo): Promise<boolean>;
 }

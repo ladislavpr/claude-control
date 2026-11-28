@@ -3,6 +3,7 @@ export {
   closeSession,
   createSession,
   focusSession,
+  raiseSession,
   listTmuxSessions,
   sendKeystroke,
   sendText,

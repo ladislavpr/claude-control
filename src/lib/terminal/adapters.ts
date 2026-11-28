@@ -16,20 +16,39 @@ export type { CreateSessionOpts, TerminalAdapter } from "./adapters/types";
 // Public API — handles tmux cross-cutting logic, then delegates to adapters
 // ────────────────────────────────────────────────────────────────────────────
 
+/** In tmux, show the session's window and pane in its tmux client. */
+async function selectTmuxPane(info: TerminalInfo): Promise<void> {
+  if (!info.inTmux || !info.tmux) return;
+  const windowTarget = `${info.tmux.sessionName}:${info.tmux.windowIndex}`;
+  await execFileAsync(getTmuxBin(), ["select-window", "-t", windowTarget], { timeout: PROCESS_TIMEOUT_MS });
+  await execFileAsync(getTmuxBin(), ["select-pane", "-t", info.tmux.paneId], { timeout: PROCESS_TIMEOUT_MS });
+}
+
+/** Use tmux client TTY (terminal tab's TTY) when in tmux, otherwise the process's TTY. */
+function terminalTabInfo(info: TerminalInfo): TerminalInfo {
+  return info.inTmux && info.tmux?.clientTty ? { ...info, tty: info.tmux.clientTty } : info;
+}
+
 export async function focusSession(info: TerminalInfo): Promise<void> {
-  // If in tmux, select the correct pane first
-  if (info.inTmux && info.tmux) {
-    const windowTarget = `${info.tmux.sessionName}:${info.tmux.windowIndex}`;
-    await execFileAsync(getTmuxBin(), ["select-window", "-t", windowTarget], { timeout: PROCESS_TIMEOUT_MS });
-    await execFileAsync(getTmuxBin(), ["select-pane", "-t", info.tmux.paneId], { timeout: PROCESS_TIMEOUT_MS });
-  }
+  await selectTmuxPane(info);
 
-  // Use tmux client TTY (terminal tab's TTY) when in tmux, otherwise the process's TTY
-  const effectiveInfo = info.inTmux && info.tmux?.clientTty ? { ...info, tty: info.tmux.clientTty } : info;
-
+  const effectiveInfo = terminalTabInfo(info);
   const adapter = getAdapter(effectiveInfo.app);
   if (!adapter) return; // Unknown terminal — nothing to focus
   await adapter.focus(effectiveInfo);
+}
+
+/**
+ * Bring the session's terminal window to the front without activating the terminal app: it
+ * lands right behind the active app and the keyboard stays there. Resolves false when the
+ * terminal cannot do that, or the window is minimized or hidden.
+ */
+export async function raiseSession(info: TerminalInfo): Promise<boolean> {
+  const effectiveInfo = terminalTabInfo(info);
+  const adapter = getAdapter(effectiveInfo.app);
+  if (!adapter?.raise) return false;
+  await selectTmuxPane(info);
+  return adapter.raise(effectiveInfo);
 }
 
 export async function closeSession(info: TerminalInfo): Promise<void> {
