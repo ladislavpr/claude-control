@@ -2,10 +2,10 @@ import { readdir, stat } from "fs/promises";
 import { join } from "path";
 import { ORPHAN_CHECK_INTERVAL_MS } from "./constants";
 import { getGitDiff, getGitSummary, getMainWorktreePath, getPrUrl } from "./git-info";
-import { type HookStatus, readAllHookStatuses } from "./hooks-reader";
 import { repoNameFromPath, workingDirToProjectDir } from "./paths";
 import { getAllProcessInfos, ProcessInfo } from "./process-utils";
 import { loadSessionMeta } from "./session-meta";
+import { type RegistryEntry, readSessionRegistry } from "./session-registry";
 import {
   extractBranch,
   extractPreview,
@@ -65,7 +65,7 @@ let pidTmuxSession = new Map<number, string>();
 
 async function buildSession(
   info: ProcessInfo,
-  hookStatus: HookStatus | undefined,
+  registryEntry: RegistryEntry | undefined,
   claimedPaths: Set<string>,
   orphaned: boolean,
   tmuxSession: string | null,
@@ -73,7 +73,7 @@ async function buildSession(
   if (!info.workingDirectory) return null;
 
   const projectDir = workingDirToProjectDir(info.workingDirectory);
-  const jsonlPath = hookStatus?.transcriptPath ?? (await findLatestJsonl(projectDir, claimedPaths));
+  const jsonlPath = registryEntry?.transcriptPath ?? (await findLatestJsonl(projectDir, claimedPaths));
 
   let sessionId = `pid-${info.pid}`;
   let startedAt: string | null = null;
@@ -103,7 +103,7 @@ async function buildSession(
   if (jsonlResult) {
     const [lines, headLines, jsonlMtime] = jsonlResult;
     mtime = jsonlMtime;
-    sessionId = hookStatus?.sessionId ?? extractSessionId(lines) ?? sessionId;
+    sessionId = registryEntry?.sessionId ?? extractSessionId(lines) ?? sessionId;
     startedAt = extractStartedAt(lines);
     branch = extractBranch(lines);
     preview = extractPreview(lines);
@@ -121,14 +121,12 @@ async function buildSession(
   const isWorktree = mainWorktreePath !== null && mainWorktreePath !== info.workingDirectory;
   const parentRepo = isWorktree ? mainWorktreePath : null;
 
-  // Hooks provide authoritative working/idle/finished status.
-  // "Waiting" is detected by the heuristic classifier via JSONL (hasPendingToolUse +
-  // APPROVAL_SETTLE_MS), because PermissionRequest hooks fire for auto-approved tools too.
-  // If the hook status is available (and not null, meaning PermissionRequest was ignored),
-  // use it; otherwise fall back to the heuristic classifier.
-  const hookDerivedStatus = hookStatus?.status ?? null;
+  // Claude Code's session registry reports working/idle/waiting itself, and "waiting" only while
+  // a prompt actually blocks on the user. Without a registry entry (older Claude Code) or with a
+  // status this app does not know, fall back to the heuristic classifier.
+  const registryStatus = registryEntry?.status ?? null;
   const status: ClaudeSession["status"] =
-    hookDerivedStatus ??
+    registryStatus ??
     classifyStatus({
       pid: info.pid,
       jsonlMtime: mtime,
@@ -151,6 +149,7 @@ async function buildSession(
     isWorktree,
     branch: resolvedBranch,
     status,
+    statusFromRegistry: registryStatus !== null,
     lastActivity,
     startedAt,
     git,
@@ -167,9 +166,9 @@ async function buildSession(
 export async function discoverSessions(): Promise<ClaudeSession[]> {
   // Single ps call builds the full tree (pid, ppid, %cpu, comm) —
   // extract claude PIDs and their CPU% from it, then one lsof for cwds
-  const [processTree, hookStatuses, meta] = await Promise.all([
+  const [processTree, registry, meta] = await Promise.all([
     buildProcessTree(),
-    readAllHookStatuses(),
+    readSessionRegistry(),
     loadSessionMeta(),
   ]);
   const pids = findClaudePidsFromTree(processTree);
@@ -208,11 +207,11 @@ export async function discoverSessions(): Promise<ClaudeSession[]> {
     pidTmuxSession = newPidTmuxSession;
   }
 
-  // Collect transcript paths claimed by hook events so fallback doesn't reuse them
+  // Collect transcript paths claimed by registry entries so fallback doesn't reuse them
   const claimedPaths = new Set<string>();
-  for (const [pid, hook] of hookStatuses) {
-    if (hook.transcriptPath && activePids.has(pid)) {
-      claimedPaths.add(hook.transcriptPath);
+  for (const [pid, entry] of registry) {
+    if (entry.transcriptPath && activePids.has(pid)) {
+      claimedPaths.add(entry.transcriptPath);
     }
   }
 
@@ -222,7 +221,7 @@ export async function discoverSessions(): Promise<ClaudeSession[]> {
       .map((info) =>
         buildSession(
           info,
-          hookStatuses.get(info.pid),
+          registry.get(info.pid),
           claimedPaths,
           orphanedPids.has(info.pid),
           pidTmuxSession.get(info.pid) ?? null,

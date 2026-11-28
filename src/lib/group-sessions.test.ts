@@ -12,6 +12,7 @@ function makeSession(overrides: Partial<ClaudeSession> = {}): ClaudeSession {
     isWorktree: false,
     branch: "main",
     status: "idle",
+    statusFromRegistry: false,
     lastActivity: "2026-01-01T00:00:00Z",
     startedAt: "2026-01-01T00:00:00Z",
     git: null,

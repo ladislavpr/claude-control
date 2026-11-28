@@ -13,7 +13,7 @@ export function useSessions() {
   const pathname = usePathname();
   const isOnDashboard = pathname === "/";
 
-  const { data, error, isLoading, mutate } = useSWR<{ sessions: ClaudeSession[]; hooksActive?: boolean }>(
+  const { data, error, isLoading, mutate } = useSWR<{ sessions: ClaudeSession[] }>(
     isOnDashboard ? "/api/sessions" : null,
     fetcher,
     {
@@ -25,7 +25,6 @@ export function useSessions() {
 
   return {
     sessions: data?.sessions ?? [],
-    hooksActive: data?.hooksActive ?? false,
     error,
     isLoading,
     refresh: mutate,

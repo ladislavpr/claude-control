@@ -17,7 +17,7 @@ import { isSessionStale } from "@/lib/stale";
 import { SessionStatus, ViewMode } from "@/lib/types";
 
 export default function Dashboard() {
-  const { sessions, isLoading, error, hooksActive, refresh } = useSessions();
+  const { sessions, isLoading, error, refresh } = useSessions();
   const [targetScreen, setTargetScreen] = useState<number | null>(() => {
     if (typeof window === "undefined") return null;
     const saved = localStorage.getItem("targetScreen");
@@ -207,15 +207,15 @@ export default function Dashboard() {
   const pendingIdleNotifications = useRef<Map<string, ReturnType<typeof setTimeout>>>(new Map());
 
   // Detect status transitions → sound + pulse
-  // With hooks: statuses are authoritative, so react immediately.
-  // Without hooks: require 2 consecutive polls with the same status to confirm (debounce flicker).
+  // Status from Claude Code's session registry is authoritative, so react immediately.
+  // Heuristic status: require 2 consecutive polls with the same status to confirm (debounce flicker).
   useEffect(() => {
     if (sessions.length === 0) return;
 
     const changed = new Set<string>();
 
     for (const session of sessions) {
-      if (hooksActive) {
+      if (session.statusFromRegistry) {
         const prev = confirmedStatuses.current.get(session.id);
 
         // If session returned to "working", cancel any pending idle notification
@@ -291,7 +291,7 @@ export default function Dashboard() {
       setFreshlyChanged(changed);
       setTimeout(() => setFreshlyChanged(new Set()), 2000);
     }
-  }, [sessions, hooksActive, playChime, sendNotification, soundEnabled, notificationsEnabled]);
+  }, [sessions, playChime, sendNotification, soundEnabled, notificationsEnabled]);
 
   return (
     <>

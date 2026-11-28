@@ -19,6 +19,8 @@ export interface ClaudeSession {
   isWorktree: boolean;
   branch: string | null;
   status: SessionStatus;
+  /** True when `status` comes from Claude Code's session registry, not from heuristics. */
+  statusFromRegistry: boolean;
   lastActivity: string;
   startedAt: string | null;
   git: GitSummary | null;

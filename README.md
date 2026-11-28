@@ -14,8 +14,8 @@ When you're running several Claude Code instances across different repos and wor
 
 ## Features
 
-- **Auto-discovery** — Detects all running `claude` CLI processes via the process table, uses hook events for authoritative PID-to-JSONL mapping with mtime-based fallback
-- **Live status** — Classifies each session as Working, Idle, Waiting (needs input), Errored, or Finished using real-time hook events from Claude Code, with CPU/JSONL heuristic fallback
+- **Auto-discovery** — Detects all running `claude` CLI processes via the process table, uses Claude Code's session registry for authoritative PID-to-JSONL mapping with mtime-based fallback
+- **Live status** — Classifies each session as Working, Idle, Waiting (needs input), Errored, or Finished using Claude Code's own session registry, with CPU/JSONL heuristic fallback
 - **Git integration** — Shows branch name, changed files, additions/deletions, and detects open pull requests via `gh`
 - **PR status badges** — Live CI check rollup (passing/failing/pending), review decision, unresolved threads, merge conflicts, and merged/closed state
 - **Task context** — Extracts Linear issue titles and descriptions from MCP tool results to show what each session is working on
@@ -74,7 +74,7 @@ The Electron shell starts the server on `127.0.0.1:3200` and loads it. The API r
 | `npm run electron:dev` | Dev mode with hot-reload (Next.js + Electron) |
 | `npm run electron:build` | Production build → DMG + ZIP in `dist/` |
 | `npm run electron:pack` | Production build → unpacked app in `dist/` |
-| `npm run dev` | Next.js dev server only (no Electron shell; the API answers 503 without the Electron token) |
+| `npm run dev` | Next.js dev server only (no Electron shell, so no token: the API answers 503) |
 | `npm run build` | Next.js production build only |
 | `npm run test` | Run unit tests (Vitest) |
 | `npm run test:watch` | Run tests in watch mode |
@@ -88,36 +88,38 @@ The Electron shell starts the server on `127.0.0.1:3200` and loads it. The API r
 1. Finds all processes named `claude` via `ps`
 2. Filters out Claude Desktop (only CLI instances)
 3. Gets each process's working directory via `lsof`
-4. Reads hook event files (`~/.claude-control/events/<pid>.json`) for authoritative PID→JSONL mapping and session status
-5. Falls back to mtime-based JSONL discovery for sessions without hook events
+4. Reads Claude Code's session registry (`~/.claude/sessions/<pid>.json`, the data behind `claude agents`) for authoritative PID→session mapping and live status
+5. Falls back to mtime-based JSONL discovery for sessions without a registry entry (older Claude Code versions)
 6. Reads the tail of each JSONL file to extract conversation preview and task context
 
-Hook events are installed automatically into `~/.claude/settings.json` on first launch. Each Claude process writes its status, session ID, and transcript path to a `<pid>.json` file on every lifecycle event. The installer copies the previous file to `~/.claude/settings.json.claude-control-backup` before changing it, and leaves a missing, unreadable or invalid `settings.json` untouched.
+Claude Control only reads Claude Code's files; it installs nothing into Claude Code and never edits `~/.claude/settings.json`.
+
+**Upgrading from a version that installed hooks:** earlier versions added a hook to `~/.claude/settings.json` for seven events, each with the command `~/.claude-control/hooks/status-hook.sh`. They are no longer used. Remove those entries (for example with `/hooks` in Claude Code), then delete `~/.claude-control/hooks` and `~/.claude-control/events`.
 
 ### Security
 
 The API can type into terminals, kill processes and create worktrees, so the server guards every API route:
 
 - It listens on `127.0.0.1` only.
-- Each launch, Electron generates a random token, hands it to the server over the utility process's message port (never through the environment, which `ps eww` shows to other processes), and sets it as an `HttpOnly`, `SameSite=Strict` session cookie for the app window. Requests without it get `401`, so other local processes (e.g. an agent running `curl`) cannot drive your terminals.
-- Requests must name `localhost:3200` or `127.0.0.1:3200` in the `Host` header (blocks DNS rebinding) and, when they send an `Origin`, come from that origin (blocks cross-site requests).
+- Each launch, Electron generates a random token and sets it as an `HttpOnly`, `SameSite=Strict` session cookie for the app window. Requests without it get `401`, so other local processes (e.g. an agent running `curl`) cannot drive your terminals.
+- The server keeps the token in memory, never in its environment: every process it spawns (`ps`, `git`, `osascript`, terminals running new Claude sessions) inherits the environment, and `ps eww` shows it to any process of your user. The packaged app hands the token over the utility process's message port; `npm run electron:dev` uses a private temp file that the server reads and deletes at startup.
+- Requests must name `127.0.0.1:3200` in the `Host` header (blocks DNS rebinding) and, when they send an `Origin`, come from that origin (blocks cross-site requests).
 - Electron refuses to start when port 3200 is already taken, instead of loading a server it did not start.
-- Text and keystrokes can only be sent to `claude` processes; `open-url` only opens `http`/`https` links; the screen index must be a small integer.
+- Text and keystrokes can only be sent to `claude` processes, and keystrokes only as named keys or single characters; `open-url` only opens `http`/`https` links; editor, Finder and git GUI only open directories; the screen index must be a small integer.
 
-The token raises the bar but is not a hard boundary against code that already runs as your user and sets out to read the app's memory.
+The token raises the bar but is not a hard boundary against code that already runs as your user. Such code can read the app's memory, or edit `~/.claude-control/config.json`, whose `initialCommand` runs in every new session the app creates. Anyone holding the token can run any command the same way.
 
 ### Status classification
 
-**Primary (hook events):**
+**Primary (Claude Code's session registry):**
 
-| Status | Hook Event |
+| Status | Registry `status` |
 |---|---|
-| **Working** | `UserPromptSubmit`, `SubagentStart`, `PostToolUseFailure` |
-| **Waiting** | `PermissionRequest` (overridden to Working if CPU > 15%) |
-| **Idle** | `SessionStart`, `Stop` |
-| **Finished** | `SessionEnd` |
+| **Working** | `busy` |
+| **Waiting** | `waiting` (a permission prompt or question blocks on you) |
+| **Idle** | `idle` |
 
-**Fallback (heuristic, when hooks unavailable):**
+**Fallback (heuristic, without a registry entry or for an unknown registry status):**
 
 | Status | Condition |
 |---|---|
@@ -138,7 +140,7 @@ Next.js API Routes (standalone server)
     ↓
 ┌──────────────────────────────────────────┐
 │  discovery.ts  →  process-utils.ts       │  ps, lsof
-│                →  hooks-reader.ts        │  <pid>.json → status + transcript
+│                →  session-registry.ts    │  ~/.claude/sessions → status + transcript
 │                →  paths.ts               │  ~/.claude/projects mapping
 │                →  session-reader.ts       │  JSONL parsing
 │                →  git-info.ts            │  git status, diff, PR detection
@@ -146,7 +148,7 @@ Next.js API Routes (standalone server)
 └──────────────────────────────────────────┘
 ```
 
-No database — all state is derived from the process table, hook event files, and JSONL transcripts on every request.
+No database — all state is derived from the process table, Claude Code's session registry, and JSONL transcripts on every request.
 
 ## Terminal support
 
