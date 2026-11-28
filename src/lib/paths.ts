@@ -1,8 +1,13 @@
 import { join } from "path";
 import { CLAUDE_PROJECTS_DIR } from "./constants";
 
+/**
+ * Name of the folder under ~/.claude/projects that holds a working directory's transcripts.
+ * Claude Code replaces every character except letters and digits with "-", so a path with
+ * dots, underscores or spaces (e.g. `/Users/j.doe`) must be mapped the same way.
+ */
 export function workingDirToEscapedPath(workingDir: string): string {
-  return workingDir.replace(/\//g, "-");
+  return workingDir.replace(/[^a-zA-Z0-9]/g, "-");
 }
 
 export function escapedPathToProjectDir(escaped: string): string {

@@ -15,6 +15,14 @@ describe("workingDirToEscapedPath", () => {
   it("handles root path", () => {
     expect(workingDirToEscapedPath("/")).toBe("-");
   });
+
+  it("replaces dots, underscores and spaces like Claude Code does", () => {
+    expect(workingDirToEscapedPath("/Users/j.doe/my_repo/a b")).toBe("-Users-j-doe-my-repo-a-b");
+  });
+
+  it("keeps letters, digits and dashes", () => {
+    expect(workingDirToEscapedPath("/Users/alli/imt-web-zone-2")).toBe("-Users-alli-imt-web-zone-2");
+  });
 });
 
 describe("escapedPathToProjectDir", () => {
