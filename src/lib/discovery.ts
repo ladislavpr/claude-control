@@ -5,7 +5,7 @@ import { getGitDiff, getGitSummary, getMainWorktreePath, getPrUrl } from "./git-
 import { repoNameFromPath, workingDirToProjectDir } from "./paths";
 import { getAllProcessInfos, ProcessInfo } from "./process-utils";
 import { loadSessionMeta } from "./session-meta";
-import { type RegistryEntry, readSessionRegistry } from "./session-registry";
+import { type RegistryEntry, readSessionRegistry, sessionPids } from "./session-registry";
 import {
   extractAiTitle,
   extractBranch,
@@ -179,7 +179,8 @@ export async function discoverSessions(): Promise<ClaudeSession[]> {
     readSessionRegistry(),
     loadSessionMeta(),
   ]);
-  const pids = findClaudePidsFromTree(processTree);
+  // Not every process named `claude` is a session (e.g. the Claude in Chrome bridge)
+  const pids = sessionPids(findClaudePidsFromTree(processTree), registry);
   const processInfos = await getAllProcessInfos(pids, processTree);
 
   // Clean up terminal cache entries for dead PIDs
@@ -217,7 +218,7 @@ export async function discoverSessions(): Promise<ClaudeSession[]> {
 
   // Collect transcript paths claimed by registry entries so fallback doesn't reuse them
   const claimedPaths = new Set<string>();
-  for (const [pid, entry] of registry) {
+  for (const [pid, entry] of registry?.entries ?? []) {
     if (entry.transcriptPath && activePids.has(pid)) {
       claimedPaths.add(entry.transcriptPath);
     }
@@ -229,7 +230,7 @@ export async function discoverSessions(): Promise<ClaudeSession[]> {
       .map((info) =>
         buildSession(
           info,
-          registry.get(info.pid),
+          registry?.entries.get(info.pid),
           claimedPaths,
           orphanedPids.has(info.pid),
           pidTmuxSession.get(info.pid) ?? null,

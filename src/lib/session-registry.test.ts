@@ -2,7 +2,7 @@ import { mkdir, mkdtemp, rm, writeFile } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { classifyRegistryStatus, readSessionRegistry } from "./session-registry";
+import { classifyRegistryStatus, readSessionRegistry, sessionPids } from "./session-registry";
 
 describe("classifyRegistryStatus", () => {
   it("maps the registry statuses", () => {
@@ -35,14 +35,14 @@ describe("readSessionRegistry", () => {
   const write = (name: string, data: unknown) =>
     writeFile(join(dir, name), typeof data === "string" ? data : JSON.stringify(data));
 
-  it("returns an empty map when the registry does not exist", async () => {
-    expect((await readSessionRegistry(join(dir, "missing"))).size).toBe(0);
+  it("returns null when the registry does not exist", async () => {
+    expect(await readSessionRegistry(join(dir, "missing"))).toBeNull();
   });
 
   it("reads status, session and cwd by pid", async () => {
     await write("123.json", { pid: 123, sessionId: "abc", cwd, status: "waiting", waitingFor: "permission prompt" });
 
-    expect((await readSessionRegistry(dir)).get(123)).toEqual({
+    expect((await readSessionRegistry(dir))?.entries.get(123)).toEqual({
       status: "waiting",
       sessionId: "abc",
       cwd,
@@ -60,24 +60,40 @@ describe("readSessionRegistry", () => {
 
     const registry = await readSessionRegistry(dir, toProjectDir);
 
-    expect(registry.get(10)?.transcriptPath).toBe(join(projectDir, "abc.jsonl"));
-    expect(registry.get(11)?.transcriptPath).toBeNull();
+    expect(registry?.entries.get(10)?.transcriptPath).toBe(join(projectDir, "abc.jsonl"));
+    expect(registry?.entries.get(11)?.transcriptPath).toBeNull();
   });
 
-  it("skips half-written, invalid and foreign files", async () => {
+  it("skips half-written, invalid and foreign files as entries", async () => {
     await write("1.json", '{"pid": 1, "sessionId": "a"');
     await write("2.json", { pid: "2", sessionId: "b", cwd, status: "idle" });
     await write("3.json", { pid: 3, cwd, status: "idle" });
     await write("4.abcdef.key", "secret");
     await write("notes.json", { pid: 5, sessionId: "e", cwd, status: "idle" });
-    await mkdir(join(dir, "6.json"));
 
-    expect((await readSessionRegistry(dir)).size).toBe(0);
+    const registry = await readSessionRegistry(dir);
+
+    expect(registry?.entries.size).toBe(0);
+    // A half-written or odd file still marks its pid as a session, so the card does not flicker away.
+    expect([...(registry?.pids ?? [])].sort()).toEqual([1, 2, 3]);
   });
 
   it("keeps an entry with an unknown status, with null status", async () => {
     await write("7.json", { pid: 7, sessionId: "g", cwd, status: "compacting" });
 
-    expect((await readSessionRegistry(dir)).get(7)?.status).toBeNull();
+    expect((await readSessionRegistry(dir))?.entries.get(7)?.status).toBeNull();
+  });
+});
+
+describe("sessionPids", () => {
+  const registry = { entries: new Map(), pids: new Set([100, 200]) };
+
+  it("keeps only processes with a registry file, dropping helpers like the Chrome bridge", () => {
+    // 300 stands for `claude --chrome-native-host`, which Chrome starts and which never registers.
+    expect(sessionPids([100, 200, 300], registry)).toEqual([100, 200]);
+  });
+
+  it("keeps every process when there is no registry (older Claude Code)", () => {
+    expect(sessionPids([100, 200, 300], null)).toEqual([100, 200, 300]);
   });
 });

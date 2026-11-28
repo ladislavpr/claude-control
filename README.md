@@ -88,7 +88,7 @@ The Electron shell starts the server on `127.0.0.1:3200` and loads it. The API r
 1. Finds all processes named `claude` via `ps`
 2. Filters out Claude Desktop (only CLI instances)
 3. Gets each process's working directory via `lsof`
-4. Reads Claude Code's session registry (`~/.claude/sessions/<pid>.json`, the data behind `claude agents`) for authoritative PID→session mapping and live status
+4. Reads Claude Code's session registry (`~/.claude/sessions/<pid>.json`, the data behind `claude agents`) for authoritative PID→session mapping and live status. When the registry exists, only processes with a registry file count as sessions, which skips helpers also named `claude`, such as the Claude in Chrome bridge (`claude --chrome-native-host`)
 5. Falls back to mtime-based JSONL discovery for sessions without a registry entry (older Claude Code versions)
 6. Reads the tail of each JSONL file to extract conversation preview and task context
 

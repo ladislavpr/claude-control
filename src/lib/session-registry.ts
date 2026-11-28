@@ -68,25 +68,48 @@ async function readEntry(
   ];
 }
 
+export interface SessionRegistry {
+  /** Parsed entries by PID. */
+  entries: Map<number, RegistryEntry>;
+  /**
+   * PIDs that have a registry file, parsed or not. Every real session has one; helper processes
+   * that are also named `claude` (e.g. the Claude in Chrome bridge, `claude --chrome-native-host`)
+   * do not. A file caught half-written still counts, so its session does not vanish for a poll.
+   */
+  pids: Set<number>;
+}
+
 /**
- * Read Claude Code's session registry, keyed by PID. Read-only: nothing is written or deleted.
+ * Read Claude Code's session registry. Read-only: nothing is written or deleted.
  * Files for processes that no longer run are simply never looked up.
  * @param dir - Registry directory; tests pass a temp dir
  * @param toProjectDir - Maps a session cwd to its transcript directory under ~/.claude/projects
- * @returns Entries by PID; empty when the registry does not exist (older Claude Code)
+ * @returns The registry, or null when it does not exist (older Claude Code)
  */
 export async function readSessionRegistry(
   dir: string = SESSIONS_DIR,
   toProjectDir: (cwd: string) => string = workingDirToProjectDir,
-): Promise<Map<number, RegistryEntry>> {
+): Promise<SessionRegistry | null> {
   let names: string[];
   try {
     names = await readdir(dir);
   } catch {
-    return new Map();
+    return null;
   }
-  const entries = await Promise.all(
-    names.filter((name) => /^\d+\.json$/.test(name)).map((name) => readEntry(join(dir, name), toProjectDir)),
-  );
-  return new Map(entries.filter((entry): entry is [number, RegistryEntry] => entry !== null));
+  const files = names.filter((name) => /^\d+\.json$/.test(name));
+  const entries = await Promise.all(files.map((name) => readEntry(join(dir, name), toProjectDir)));
+  return {
+    entries: new Map(entries.filter((entry): entry is [number, RegistryEntry] => entry !== null)),
+    pids: new Set(files.map((name) => parseInt(name, 10))),
+  };
+}
+
+/**
+ * Keep the `claude` processes that are sessions. With a registry, that is the ones with a
+ * registry file; without one (older Claude Code), every process, as before.
+ * @param pids - PIDs of processes named `claude`
+ * @param registry - Result of readSessionRegistry
+ */
+export function sessionPids(pids: number[], registry: SessionRegistry | null): number[] {
+  return registry ? pids.filter((pid) => registry.pids.has(pid)) : pids;
 }
