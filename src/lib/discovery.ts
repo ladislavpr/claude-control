@@ -7,6 +7,7 @@ import { getAllProcessInfos, ProcessInfo } from "./process-utils";
 import { loadSessionMeta } from "./session-meta";
 import { type RegistryEntry, readSessionRegistry } from "./session-registry";
 import {
+  extractAiTitle,
   extractBranch,
   extractPreview,
   extractSessionId,
@@ -20,6 +21,7 @@ import {
   readFullConversation,
   readJsonlHead,
   readJsonlTail,
+  withAiTitle,
 } from "./session-reader";
 import { classifyStatus } from "./status-classifier";
 import {
@@ -62,6 +64,10 @@ async function findLatestJsonl(projectDir: string, excludePaths?: Set<string>): 
 let lastOrphanCheck = 0;
 let orphanedPids = new Set<number>();
 let pidTmuxSession = new Map<number, string>();
+
+// Last AI title seen per session id. Only the transcript tail is read on each poll, and a long run
+// of tool calls can push the latest `ai-title` line out of it; keep showing the last one meanwhile.
+const lastAiTitles = new Map<string, string>();
 
 async function buildSession(
   info: ProcessInfo,
@@ -110,7 +116,9 @@ async function buildSession(
     hasError = lastMessageHasError(lines);
     askingForInput = isAskingForInput(lines);
     pendingToolUse = hasPendingToolUse(lines);
-    taskSummary = extractTaskSummary(headLines);
+    const aiTitle = extractAiTitle(lines) ?? lastAiTitles.get(sessionId) ?? null;
+    if (aiTitle) lastAiTitles.set(sessionId, aiTitle);
+    taskSummary = withAiTitle(extractTaskSummary(headLines), aiTitle);
     if (mtime) lastActivity = mtime.toISOString();
   }
 
@@ -230,6 +238,12 @@ export async function discoverSessions(): Promise<ClaudeSession[]> {
   );
 
   const sessions = results.filter((s): s is ClaudeSession => s !== null);
+
+  // Forget titles of sessions that are gone
+  const liveIds = new Set(sessions.map((s) => s.id));
+  for (const id of lastAiTitles.keys()) {
+    if (!liveIds.has(id)) lastAiTitles.delete(id);
+  }
 
   // Merge user-provided title/description overrides
   for (const session of sessions) {

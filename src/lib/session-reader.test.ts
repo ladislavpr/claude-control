@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  extractAiTitle,
   extractBranch,
   extractPreview,
   extractSessionId,
@@ -9,6 +10,7 @@ import {
   isAskingForInput,
   lastMessageHasError,
   linesToConversation,
+  withAiTitle,
 } from "./session-reader";
 
 // Helper to build JSONL line objects
@@ -551,5 +553,54 @@ describe("extractTaskSummary", () => {
     const summary = extractTaskSummary(lines);
     expect(summary).not.toBeNull();
     expect(summary!.title).toBe("Build the auth module");
+  });
+});
+
+describe("extractAiTitle", () => {
+  const aiTitleLine = (aiTitle: unknown) => ({ type: "ai-title", aiTitle, sessionId: "s1" });
+
+  it("returns the newest ai-title in the lines", () => {
+    const lines = [aiTitleLine("First take"), userLine("next step"), aiTitleLine("ORB-2712 ticket transitions")];
+    expect(extractAiTitle(lines as never)).toBe("ORB-2712 ticket transitions");
+  });
+
+  it("returns null without an ai-title line, and skips empty or non-string titles", () => {
+    expect(extractAiTitle([userLine("hello")] as never)).toBeNull();
+    expect(extractAiTitle([aiTitleLine("Real title"), aiTitleLine("  "), aiTitleLine(42)] as never)).toBe("Real title");
+  });
+});
+
+describe("withAiTitle", () => {
+  const promptSummary = {
+    title: "is there some tool that would be a bit like Codex",
+    description: null,
+    source: "prompt" as const,
+    ticketId: null,
+    ticketUrl: null,
+  };
+
+  it("uses the AI title and keeps the first prompt as description", () => {
+    expect(withAiTitle(promptSummary, "Tools for tracking sessions")).toEqual({
+      title: "Tools for tracking sessions",
+      description: "is there some tool that would be a bit like Codex",
+      source: "claude",
+      ticketId: null,
+      ticketUrl: null,
+    });
+  });
+
+  it("works without a prompt summary", () => {
+    expect(withAiTitle(null, "Title")?.description).toBeNull();
+  });
+
+  it("keeps a Linear issue title and leaves everything alone without an AI title", () => {
+    const linear = {
+      ...promptSummary,
+      source: "linear" as const,
+      ticketId: "ENG-1",
+      ticketUrl: "https://linear.app/x",
+    };
+    expect(withAiTitle(linear, "AI title")).toBe(linear);
+    expect(withAiTitle(promptSummary, null)).toBe(promptSummary);
   });
 });

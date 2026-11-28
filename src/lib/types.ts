@@ -61,7 +61,8 @@ export interface ConversationPreview {
 export interface TaskSummary {
   title: string;
   description: string | null;
-  source: "linear" | "prompt" | "user";
+  /** linear: Linear issue; claude: Claude Code's AI session title; prompt: first prompt; user: edited in the app. */
+  source: "linear" | "claude" | "prompt" | "user";
   ticketId: string | null;
   ticketUrl: string | null;
 }

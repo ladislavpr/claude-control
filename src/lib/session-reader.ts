@@ -17,6 +17,8 @@ interface JsonlLine {
   cwd?: string;
   gitBranch?: string;
   timestamp?: string;
+  /** Set on `ai-title` lines: the session title Claude Code generates (also its terminal tab title). */
+  aiTitle?: string;
   message?: {
     role?: string;
     stop_reason?: string;
@@ -442,6 +444,38 @@ export function isAskingForInput(lines: JsonlLine[]): boolean {
  * Extract a task summary from the early conversation.
  * Looks for Linear issue data in tool results, falls back to first user message.
  */
+/**
+ * The latest session title Claude Code generated, the same text it puts in the terminal tab title.
+ * Claude Code rewrites it as the conversation moves on, so the newest `ai-title` line wins.
+ * @param lines - Transcript lines, oldest first (usually the tail)
+ * @returns The title, or null when none of the lines carries one
+ */
+export function extractAiTitle(lines: JsonlLine[]): string | null {
+  for (let i = lines.length - 1; i >= 0; i--) {
+    const { type, aiTitle } = lines[i];
+    if (type === "ai-title" && typeof aiTitle === "string" && aiTitle.trim()) return aiTitle.trim();
+  }
+  return null;
+}
+
+/**
+ * Put Claude Code's session title on top of a task summary derived from the first prompt.
+ * A Linear issue title stays (it names the ticket); otherwise the AI title becomes the title
+ * and the first prompt line moves to the description.
+ * @param summary - Summary from extractTaskSummary
+ * @param aiTitle - Title from extractAiTitle
+ */
+export function withAiTitle(summary: TaskSummary | null, aiTitle: string | null): TaskSummary | null {
+  if (!aiTitle || summary?.source === "linear") return summary;
+  return {
+    title: aiTitle,
+    description: summary?.title ?? null,
+    source: "claude",
+    ticketId: null,
+    ticketUrl: null,
+  };
+}
+
 export function extractTaskSummary(headLines: JsonlLine[]): TaskSummary | null {
   // Strategy 1: Find a Linear issue in tool_result content blocks
   for (const line of headLines) {
