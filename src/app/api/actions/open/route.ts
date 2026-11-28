@@ -1,8 +1,9 @@
-import { exec, execFile } from "child_process";
+import { execFile } from "child_process";
 import { stat } from "fs/promises";
 import { NextResponse } from "next/server";
+import { isAbsolute } from "path";
 import { promisify } from "util";
-import { isValidScreenIndex, isWebUrl } from "@/lib/action-validation";
+import { isValidKeystroke, isValidScreenIndex, isWebUrl } from "@/lib/action-validation";
 import { CHROMIUM_BROWSERS } from "@/lib/close-tabs";
 import { BROWSER_OPTIONS, EDITOR_OPTIONS, GIT_GUI_OPTIONS, loadConfig } from "@/lib/config";
 import {
@@ -17,7 +18,6 @@ import { escapeForAppleScript } from "@/lib/terminal/adapters/shared";
 import { isClaudeProcess } from "@/lib/process-utils";
 
 const execFileAsync = promisify(execFile);
-const execAsync = promisify(exec);
 
 type ActionType = "focus" | "iterm" | "editor" | "finder" | "git-gui" | "send-message" | "send-keystroke" | "open-url";
 
@@ -60,7 +60,7 @@ return "ok"
 `;
 
   try {
-    await execAsync(`osascript -l AppleScript -e '${script.replace(/'/g, "'\"'\"'")}'`, { timeout: 5000 });
+    await execFileAsync("osascript", ["-l", "AppleScript", "-e", script], { timeout: 5000 });
   } catch {
     // Silently fail — window positioning is best-effort
   }
@@ -69,11 +69,19 @@ return "ok"
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { action, path, pid, targetScreen, message, url, keystroke } = body as {
+    const {
+      action,
+      path,
+      pid,
+      targetScreen: rawTargetScreen,
+      message,
+      url,
+      keystroke,
+    } = body as {
       action: ActionType;
-      path?: string;
+      path?: unknown;
       pid?: number;
-      targetScreen?: number;
+      targetScreen?: unknown;
       message?: string;
       url?: string;
       keystroke?: string;
@@ -83,28 +91,31 @@ export async function POST(request: Request) {
       return NextResponse.json({ error: "Missing action" }, { status: 400 });
     }
 
-    // targetScreen ends up inside an AppleScript: accept only a small integer.
-    if (targetScreen !== undefined && !isValidScreenIndex(targetScreen)) {
+    // targetScreen ends up inside an AppleScript: accept only a small integer. null (e.g. an
+    // unparsable stored preference) means "no screen", like a missing value.
+    if (rawTargetScreen != null && !isValidScreenIndex(rawTargetScreen)) {
       return NextResponse.json({ error: "Invalid targetScreen" }, { status: 400 });
     }
+    const targetScreen = rawTargetScreen ?? undefined;
 
     // "iterm" is accepted as backward compat for "focus"
     const normalizedAction = action === "iterm" ? "focus" : action;
 
-    if (
-      normalizedAction !== "focus" &&
-      normalizedAction !== "send-message" &&
-      normalizedAction !== "send-keystroke" &&
-      normalizedAction !== "open-url"
-    ) {
-      if (!path) {
-        return NextResponse.json({ error: "Missing path" }, { status: 400 });
+    // editor/finder/git-gui only ever open a session's working directory. Anything else,
+    // such as an .app bundle or a .command file handed to `open`, would launch a program.
+    let dirPath = "";
+    if (normalizedAction === "editor" || normalizedAction === "finder" || normalizedAction === "git-gui") {
+      if (typeof path !== "string" || !isAbsolute(path)) {
+        return NextResponse.json({ error: "Missing or relative path" }, { status: 400 });
       }
-      try {
-        await stat(path);
-      } catch {
+      const pathStat = await stat(path).catch(() => null);
+      if (!pathStat) {
         return NextResponse.json({ error: "Path does not exist" }, { status: 404 });
       }
+      if (!pathStat.isDirectory()) {
+        return NextResponse.json({ error: "Path is not a directory" }, { status: 400 });
+      }
+      dirPath = path;
     }
 
     switch (normalizedAction) {
@@ -123,7 +134,7 @@ export async function POST(request: Request) {
         if (!editorDef || !editorDef.command) {
           return NextResponse.json({ error: "No editor configured" }, { status: 400 });
         }
-        await execFileAsync(editorDef.command, [path!]);
+        await execFileAsync(editorDef.command, [dirPath]);
         if (targetScreen !== undefined) {
           await new Promise((r) => setTimeout(r, 800));
           await moveAppToScreen(editorDef.processName, targetScreen);
@@ -131,7 +142,7 @@ export async function POST(request: Request) {
         break;
       }
       case "finder":
-        await execFileAsync("open", [path!]);
+        await execFileAsync("open", [dirPath]);
         if (targetScreen !== undefined) {
           await new Promise((r) => setTimeout(r, 500));
           await moveAppToScreen("Finder", targetScreen);
@@ -143,42 +154,32 @@ export async function POST(request: Request) {
         if (!guiDef || !guiDef.appName) {
           return NextResponse.json({ error: "No git GUI configured" }, { status: 400 });
         }
-        await execFileAsync("open", ["-a", guiDef.appName, path!]);
+        await execFileAsync("open", ["-a", guiDef.appName, dirPath]);
         if (targetScreen !== undefined) {
           await new Promise((r) => setTimeout(r, 800));
           await moveAppToScreen(guiDef.appName, targetScreen);
         }
         break;
       }
-      case "send-message": {
-        if (!pid) {
-          return NextResponse.json({ error: "Missing pid for send-message action" }, { status: 400 });
+      case "send-message":
+      case "send-keystroke": {
+        if (typeof pid !== "number" || pid <= 0) {
+          return NextResponse.json({ error: `Missing pid for ${normalizedAction} action` }, { status: 400 });
         }
-        if (!message) {
-          return NextResponse.json({ error: "Missing message" }, { status: 400 });
+        if (normalizedAction === "send-message" ? !message : !isValidKeystroke(keystroke)) {
+          return NextResponse.json({ error: "Missing message or invalid keystroke" }, { status: 400 });
         }
         // Only ever type into a Claude session, never into an arbitrary shell's terminal.
-        if (typeof pid !== "number" || !(await isClaudeProcess(pid))) {
+        if (!(await isClaudeProcess(pid))) {
           return NextResponse.json({ error: "PID is not a claude process" }, { status: 403 });
         }
         const [tree, panes] = await Promise.all([buildProcessTree(), detectAllTmuxPanes()]);
         const info = await detectTerminal(pid, tree, panes);
-        await sendText(info, message);
-        break;
-      }
-      case "send-keystroke": {
-        if (!pid) {
-          return NextResponse.json({ error: "Missing pid for send-keystroke action" }, { status: 400 });
+        if (normalizedAction === "send-message") {
+          await sendText(info, message!);
+        } else {
+          await sendKeystroke(info, keystroke!);
         }
-        if (!keystroke) {
-          return NextResponse.json({ error: "Missing keystroke" }, { status: 400 });
-        }
-        if (typeof pid !== "number" || !(await isClaudeProcess(pid))) {
-          return NextResponse.json({ error: "PID is not a claude process" }, { status: 403 });
-        }
-        const [tree, panes] = await Promise.all([buildProcessTree(), detectAllTmuxPanes()]);
-        const info = await detectTerminal(pid, tree, panes);
-        await sendKeystroke(info, keystroke);
         break;
       }
       case "open-url": {

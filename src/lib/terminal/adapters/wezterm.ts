@@ -3,6 +3,7 @@ import { accessSync, constants } from "fs";
 import { APPLESCRIPT_FOCUS_DELAY_S } from "../../constants";
 import type { TerminalInfo } from "../types";
 import {
+  escapeForAppleScript,
   execFileAsync,
   genericActivateScript,
   mapKeystrokeToSystemEvents,
@@ -99,7 +100,7 @@ export const weztermAdapter: TerminalAdapter = {
       return;
     }
     // Fallback: focus + System Events keystroke
-    const action = systemEventsScript("WezTerm", `keystroke "${text}"\n    keystroke return`);
+    const action = systemEventsScript("WezTerm", `keystroke "${escapeForAppleScript(text)}"\n    keystroke return`);
     const script = withFocusDelay(genericActivateScript("WezTerm"), action, APPLESCRIPT_FOCUS_DELAY_S);
     await execFileAsync("osascript", ["-e", script], { timeout: OSASCRIPT_TIMEOUT_MS });
   },

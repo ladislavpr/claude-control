@@ -1,6 +1,6 @@
 import type { NextRequest } from "next/server";
 import { NextResponse } from "next/server";
-import { checkApiRequest, TOKEN_COOKIE, TOKEN_ENV } from "@/lib/api-guard";
+import { checkApiRequest, getExpectedToken, TOKEN_COOKIE } from "@/lib/api-guard";
 
 /**
  * Guard every API route: right Host, same origin and the per-launch token cookie.
@@ -11,7 +11,7 @@ export function proxy(request: NextRequest) {
     host: request.headers.get("host"),
     origin: request.headers.get("origin"),
     token: request.cookies.get(TOKEN_COOKIE)?.value,
-    expectedToken: process.env[TOKEN_ENV],
+    expectedToken: getExpectedToken(),
   });
 
   if (rejection) {

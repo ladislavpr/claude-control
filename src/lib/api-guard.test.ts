@@ -1,9 +1,13 @@
-import { describe, expect, it } from "vitest";
-import { checkApiRequest } from "./api-guard";
+import { existsSync, mkdtempSync, writeFileSync } from "fs";
+import { tmpdir } from "os";
+import { join } from "path";
+import { afterEach, describe, expect, it } from "vitest";
+import apiConstants from "../../electron/api-constants.json";
+import { checkApiRequest, getExpectedToken } from "./api-guard";
 
 const valid = {
-  host: "localhost:3200",
-  origin: "http://localhost:3200",
+  host: "127.0.0.1:3200",
+  origin: "http://127.0.0.1:3200",
   token: "secret-token",
   expectedToken: "secret-token",
 };
@@ -17,8 +21,9 @@ describe("checkApiRequest", () => {
     expect(checkApiRequest({ ...valid, origin: null })).toBeNull();
   });
 
-  it("accepts 127.0.0.1 as host and origin", () => {
-    expect(checkApiRequest({ ...valid, host: "127.0.0.1:3200", origin: "http://127.0.0.1:3200" })).toBeNull();
+  it("rejects localhost, which the app never uses and its cookie does not cover", () => {
+    expect(checkApiRequest({ ...valid, host: "localhost:3200", origin: null })?.status).toBe(403);
+    expect(checkApiRequest({ ...valid, origin: "http://localhost:3200" })?.status).toBe(403);
   });
 
   it("rejects a local process that has no token, such as curl", () => {
@@ -49,5 +54,38 @@ describe("checkApiRequest", () => {
   it("fails closed when no token is configured", () => {
     expect(checkApiRequest({ ...valid, expectedToken: undefined })?.status).toBe(503);
     expect(checkApiRequest({ ...valid, token: undefined, expectedToken: "" })?.status).toBe(503);
+  });
+});
+
+describe("getExpectedToken", () => {
+  const slot = Symbol.for(apiConstants.tokenGlobalKey);
+  const holder = globalThis as { [key: symbol]: string | undefined };
+
+  afterEach(() => {
+    delete holder[slot];
+    delete process.env[apiConstants.devTokenFileEnv];
+  });
+
+  it("returns the token the packaged server-entry put in the global slot", () => {
+    holder[slot] = "from-parent-port";
+
+    expect(getExpectedToken()).toBe("from-parent-port");
+  });
+
+  it("takes the dev token from its file, then deletes the file and the env var naming it", () => {
+    const dir = mkdtempSync(join(tmpdir(), "cc-token-"));
+    const file = join(dir, "token");
+    writeFileSync(file, "dev-token\n", { mode: 0o600 });
+    process.env[apiConstants.devTokenFileEnv] = file;
+
+    expect(getExpectedToken()).toBe("dev-token");
+    expect(existsSync(dir)).toBe(false);
+    expect(process.env[apiConstants.devTokenFileEnv]).toBeUndefined();
+    expect(Object.values(process.env)).not.toContain("dev-token");
+    expect(getExpectedToken()).toBe("dev-token");
+  });
+
+  it("returns undefined when no token was handed over", () => {
+    expect(getExpectedToken()).toBeUndefined();
   });
 });

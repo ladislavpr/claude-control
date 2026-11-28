@@ -36,7 +36,7 @@ export function mapKeystrokeToSystemEvents(keystroke: string): string {
     case "space":
       return `keystroke " "`;
     default:
-      return `keystroke "${keystroke.replace(/"/g, '\\"')}"`;
+      return `keystroke "${escapeForAppleScript(keystroke)}"`;
   }
 }
 

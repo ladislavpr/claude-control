@@ -1,0 +1,7 @@
+{
+  "port": 3200,
+  "host": "127.0.0.1",
+  "tokenCookie": "cc_token",
+  "tokenGlobalKey": "claude-control.api-token",
+  "devTokenFileEnv": "CLAUDE_CONTROL_TOKEN_FILE"
+}

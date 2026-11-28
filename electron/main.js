@@ -2,18 +2,16 @@ const { app, BrowserWindow, shell, utilityProcess, dialog, ipcMain, session } = 
 const { execFileSync } = require("child_process");
 const { spawn } = require("child_process");
 const crypto = require("crypto");
+const fs = require("fs");
 const path = require("path");
 const net = require("net");
 const http = require("http");
 const os = require("os");
+// Shared with src/lib/api-guard.ts and electron/server-entry.js.
+const { port: PORT, host: HOST, tokenCookie: TOKEN_COOKIE, devTokenFileEnv } = require("./api-constants.json");
 
-const PORT = 3200;
 // Bind and connect to the IPv4 loopback only: never reachable from the network.
-const HOST = "127.0.0.1";
 const SERVER_URL = `http://${HOST}:${PORT}`;
-// Keep in sync with TOKEN_COOKIE / TOKEN_ENV in src/lib/api-guard.ts.
-const TOKEN_COOKIE = "cc_token";
-const TOKEN_ENV = "CLAUDE_CONTROL_TOKEN";
 // Per-launch secret the API requires. Only this process, the server it starts and
 // this app's renderer (through an HttpOnly cookie) ever see it.
 const API_TOKEN = crypto.randomBytes(32).toString("hex");
@@ -174,11 +172,16 @@ async function startNextServer() {
     });
   } else {
     const nextBin = path.join(appDir, "node_modules", ".bin", "next");
-    // Development only: the token goes through the environment here, since `next dev`
-    // offers no other channel. The packaged app never does this.
+    // Development only: `next dev` has no message port, and an env var would show in `ps eww`
+    // for the server's whole life. Hand the token over in a private temp file instead; the
+    // server reads and deletes it at startup (src/instrumentation.ts) and keeps only the path's
+    // env var, which it drops too.
+    const tokenDir = fs.mkdtempSync(path.join(os.tmpdir(), "claude-control-"));
+    const tokenFile = path.join(tokenDir, "token");
+    fs.writeFileSync(tokenFile, API_TOKEN, { mode: 0o600, flag: "wx" });
     nextProcess = spawn(nextBin, ["dev", "-p", String(PORT), "-H", HOST], {
       cwd: appDir,
-      env: { ...process.env, PORT: String(PORT), [TOKEN_ENV]: API_TOKEN },
+      env: { ...process.env, PORT: String(PORT), [devTokenFileEnv]: tokenFile },
       stdio: ["ignore", "pipe", "pipe"],
     });
 
@@ -213,10 +216,11 @@ async function startNextServer() {
 
 async function waitForServer(maxAttempts = 30) {
   for (let i = 0; i < maxAttempts; i++) {
-    const ready = await checkServerReady(PORT);
-    if (ready) return true;
-    // If the process died, don't keep waiting
+    // If our server died (e.g. another process took the port first), don't keep waiting,
+    // and never take another server's answer as ours.
     if (nextProcess === null) return false;
+    const ready = await checkServerReady(PORT);
+    if (ready) return nextProcess !== null;
     await new Promise((r) => setTimeout(r, 500));
   }
   return false;
@@ -269,6 +273,10 @@ function createWindow() {
 }
 
 app.on("ready", async () => {
+  // A second launch only focuses the first window (see "second-instance") and quits;
+  // it must not start a server or complain that the first instance holds the port.
+  if (!gotTheLock) return;
+
   // Never reuse a server that is already listening: it does not know this launch's token,
   // and it may not be ours at all.
   if (!(await isPortAvailable(PORT))) {

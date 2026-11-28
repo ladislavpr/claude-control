@@ -1,5 +1,21 @@
 import { describe, expect, it } from "vitest";
-import { isValidScreenIndex, isWebUrl } from "./action-validation";
+import { isValidKeystroke, isValidScreenIndex, isWebUrl } from "./action-validation";
+
+describe("isValidKeystroke", () => {
+  it("accepts the named keys and single letters or digits", () => {
+    for (const key of ["return", "escape", "up", "down", "tab", "space", "y", "N", "1"]) {
+      expect(isValidKeystroke(key)).toBe(true);
+    }
+  });
+
+  it("rejects AppleScript break-outs, longer text and non-strings", () => {
+    expect(isValidKeystroke('\\" & (do shell script "id") --')).toBe(false);
+    expect(isValidKeystroke('"')).toBe(false);
+    expect(isValidKeystroke("yes")).toBe(false);
+    expect(isValidKeystroke("")).toBe(false);
+    expect(isValidKeystroke(13)).toBe(false);
+  });
+});
 
 describe("isValidScreenIndex", () => {
   it("accepts small non-negative integers", () => {
