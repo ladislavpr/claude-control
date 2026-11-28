@@ -1,12 +1,22 @@
-const { app, BrowserWindow, shell, utilityProcess, dialog, ipcMain } = require("electron");
+const { app, BrowserWindow, shell, utilityProcess, dialog, ipcMain, session } = require("electron");
 const { execFileSync } = require("child_process");
 const { spawn } = require("child_process");
+const crypto = require("crypto");
 const path = require("path");
 const net = require("net");
 const http = require("http");
 const os = require("os");
 
 const PORT = 3200;
+// Bind and connect to the IPv4 loopback only: never reachable from the network.
+const HOST = "127.0.0.1";
+const SERVER_URL = `http://${HOST}:${PORT}`;
+// Keep in sync with TOKEN_COOKIE / TOKEN_ENV in src/lib/api-guard.ts.
+const TOKEN_COOKIE = "cc_token";
+const TOKEN_ENV = "CLAUDE_CONTROL_TOKEN";
+// Per-launch secret the API requires. Only this process, the server it starts and
+// this app's renderer (through an HttpOnly cookie) ever see it.
+const API_TOKEN = crypto.randomBytes(32).toString("hex");
 let nextProcess = null;
 
 // Electron apps launched from Finder/dock get a minimal PATH (/usr/bin:/bin:/usr/sbin:/sbin).
@@ -101,13 +111,13 @@ function isPortAvailable(port) {
       server.close();
       resolve(true);
     });
-    server.listen(port);
+    server.listen(port, HOST);
   });
 }
 
 function checkServerReady(port) {
   return new Promise((resolve) => {
-    const req = http.get(`http://localhost:${port}/`, (res) => {
+    const req = http.get(`http://${HOST}:${port}/`, (res) => {
       resolve(res.statusCode === 200);
       res.resume();
     });
@@ -127,15 +137,18 @@ async function startNextServer() {
     const serverPath = path.join(appDir, "server.js");
     console.log(`Starting standalone server via utilityProcess: ${serverPath}`);
 
-    nextProcess = utilityProcess.fork(serverPath, [], {
+    // server-entry.js receives the token over the parent port before loading the server,
+    // so the token never appears in the environment that `ps eww` shows other processes.
+    nextProcess = utilityProcess.fork(path.join(__dirname, "server-entry.js"), [serverPath], {
       env: {
         ...process.env,
         PORT: String(PORT),
-        HOSTNAME: "localhost",
+        HOSTNAME: HOST,
         NODE_ENV: "production",
       },
       stdio: "pipe",
     });
+    nextProcess.postMessage({ token: API_TOKEN });
 
     nextProcess.stdout?.on("data", (data) => {
       try {
@@ -161,9 +174,11 @@ async function startNextServer() {
     });
   } else {
     const nextBin = path.join(appDir, "node_modules", ".bin", "next");
-    nextProcess = spawn(nextBin, ["dev", "-p", String(PORT)], {
+    // Development only: the token goes through the environment here, since `next dev`
+    // offers no other channel. The packaged app never does this.
+    nextProcess = spawn(nextBin, ["dev", "-p", String(PORT), "-H", HOST], {
       cwd: appDir,
-      env: { ...process.env, PORT: String(PORT) },
+      env: { ...process.env, PORT: String(PORT), [TOKEN_ENV]: API_TOKEN },
       stdio: ["ignore", "pipe", "pipe"],
     });
 
@@ -236,14 +251,15 @@ function createWindow() {
     show: false,
   });
 
-  mainWindow.loadURL(`http://localhost:${PORT}`);
+  mainWindow.loadURL(SERVER_URL);
 
   mainWindow.once("ready-to-show", () => {
     mainWindow.show();
   });
 
   mainWindow.webContents.setWindowOpenHandler(({ url }) => {
-    shell.openExternal(url);
+    // Only hand web links to the OS; file:, custom app schemes etc. could launch programs.
+    if (/^https?:\/\//i.test(url)) shell.openExternal(url);
     return { action: "deny" };
   });
 
@@ -253,20 +269,35 @@ function createWindow() {
 }
 
 app.on("ready", async () => {
-  // Check if server is already running
-  const alreadyRunning = await checkServerReady(PORT);
-
-  if (!alreadyRunning) {
-    await startNextServer();
-    console.log("Waiting for Next.js server to be ready...");
-    const ready = await waitForServer();
-    if (!ready) {
-      console.error("Next.js server failed to start. Quitting.");
-      app.quit();
-      return;
-    }
-    console.log("Next.js server is ready.");
+  // Never reuse a server that is already listening: it does not know this launch's token,
+  // and it may not be ours at all.
+  if (!(await isPortAvailable(PORT))) {
+    dialog.showErrorBox(
+      "Claude Control",
+      `Port ${PORT} is already in use. Quit the other Claude Control instance or whatever holds the port, then try again.`,
+    );
+    app.quit();
+    return;
   }
+
+  await startNextServer();
+  console.log("Waiting for Next.js server to be ready...");
+  const ready = await waitForServer();
+  if (!ready) {
+    console.error("Next.js server failed to start. Quitting.");
+    app.quit();
+    return;
+  }
+  console.log("Next.js server is ready.");
+
+  // Session cookie (no expiry, so never written to disk), sent only to our own server.
+  await session.defaultSession.cookies.set({
+    url: SERVER_URL,
+    name: TOKEN_COOKIE,
+    value: API_TOKEN,
+    httpOnly: true,
+    sameSite: "strict",
+  });
 
   createWindow();
 });

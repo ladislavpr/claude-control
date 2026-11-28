@@ -65,7 +65,7 @@ npm run electron:dev
 npm run electron:build
 ```
 
-The development server runs on port 3200. The Electron shell loads it automatically.
+The Electron shell starts the server on `127.0.0.1:3200` and loads it. The API requires a token that Electron generates on every launch (see [Security](#security)), so the API only works inside the app window.
 
 ### Scripts
 
@@ -74,7 +74,7 @@ The development server runs on port 3200. The Electron shell loads it automatica
 | `npm run electron:dev` | Dev mode with hot-reload (Next.js + Electron) |
 | `npm run electron:build` | Production build → DMG + ZIP in `dist/` |
 | `npm run electron:pack` | Production build → unpacked app in `dist/` |
-| `npm run dev` | Next.js dev server only (no Electron shell) |
+| `npm run dev` | Next.js dev server only (no Electron shell; the API answers 503 without the Electron token) |
 | `npm run build` | Next.js production build only |
 | `npm run test` | Run unit tests (Vitest) |
 | `npm run test:watch` | Run tests in watch mode |
@@ -92,7 +92,19 @@ The development server runs on port 3200. The Electron shell loads it automatica
 5. Falls back to mtime-based JSONL discovery for sessions without hook events
 6. Reads the tail of each JSONL file to extract conversation preview and task context
 
-Hook events are installed automatically into `~/.claude/settings.json` on first launch. Each Claude process writes its status, session ID, and transcript path to a `<pid>.json` file on every lifecycle event.
+Hook events are installed automatically into `~/.claude/settings.json` on first launch. Each Claude process writes its status, session ID, and transcript path to a `<pid>.json` file on every lifecycle event. The installer copies the previous file to `~/.claude/settings.json.claude-control-backup` before changing it, and leaves a missing, unreadable or invalid `settings.json` untouched.
+
+### Security
+
+The API can type into terminals, kill processes and create worktrees, so the server guards every API route:
+
+- It listens on `127.0.0.1` only.
+- Each launch, Electron generates a random token, hands it to the server over the utility process's message port (never through the environment, which `ps eww` shows to other processes), and sets it as an `HttpOnly`, `SameSite=Strict` session cookie for the app window. Requests without it get `401`, so other local processes (e.g. an agent running `curl`) cannot drive your terminals.
+- Requests must name `localhost:3200` or `127.0.0.1:3200` in the `Host` header (blocks DNS rebinding) and, when they send an `Origin`, come from that origin (blocks cross-site requests).
+- Electron refuses to start when port 3200 is already taken, instead of loading a server it did not start.
+- Text and keystrokes can only be sent to `claude` processes; `open-url` only opens `http`/`https` links; the screen index must be a small integer.
+
+The token raises the bar but is not a hard boundary against code that already runs as your user and sets out to read the app's memory.
 
 ### Status classification
 

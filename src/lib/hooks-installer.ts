@@ -1,5 +1,5 @@
 import { constants } from "fs";
-import { access, chmod, mkdir, readFile, writeFile } from "fs/promises";
+import { access, chmod, mkdir, readFile, realpath, rename, rm, stat, writeFile } from "fs/promises";
 import { homedir } from "os";
 import { join } from "path";
 
@@ -58,64 +58,101 @@ export async function ensureHooksInstalled(): Promise<boolean> {
     await writeFile(HOOK_SCRIPT_PATH, HOOK_SCRIPT, "utf-8");
     await chmod(HOOK_SCRIPT_PATH, 0o755);
 
-    // Read existing settings
-    let settings: Record<string, unknown> = {};
-    try {
-      const raw = await readFile(CLAUDE_SETTINGS_PATH, "utf-8");
-      settings = JSON.parse(raw);
-    } catch {
-      // No settings file or invalid JSON — start fresh
-    }
-
-    const hooks = (settings.hooks ?? {}) as Record<string, unknown[]>;
-    let changed = false;
-
-    for (const event of HOOK_EVENTS) {
-      const existing = hooks[event] ?? [];
-      // Check if our hook is already registered
-      const alreadyRegistered = (existing as Array<{ hooks?: Array<{ command?: string }> }>).some((entry) =>
-        entry.hooks?.some((h) => h.command === HOOK_SCRIPT_PATH),
-      );
-
-      if (!alreadyRegistered) {
-        const matcher = event === "PostToolUseFailure" ? "Bash" : "";
-        const newEntry = {
-          matcher,
-          hooks: [
-            {
-              type: "command",
-              command: HOOK_SCRIPT_PATH,
-              timeout: 5,
-              async: true,
-            },
-          ],
-        };
-        hooks[event] = [...(existing as unknown[]), newEntry];
-        changed = true;
-      }
-    }
-
-    if (changed) {
-      // Verify settings.json is writable before attempting write
-      try {
-        await access(CLAUDE_SETTINGS_PATH, constants.W_OK);
-      } catch {
-        console.warn("claude-control: settings.json is not writable, hooks not installed");
-        installed = false;
-        return false;
-      }
-
-      settings.hooks = hooks;
-      await writeFile(CLAUDE_SETTINGS_PATH, JSON.stringify(settings, null, 2) + "\n", "utf-8");
-    }
-
-    installed = true;
-    return true;
+    installed = await registerHooks(CLAUDE_SETTINGS_PATH, HOOK_SCRIPT_PATH);
+    return installed;
   } catch (error) {
     console.warn("claude-control: failed to install hooks:", error);
     installed = false;
     return false;
   }
+}
+
+/**
+ * Add the status hook for every event in HOOK_EVENTS to a Claude Code settings file.
+ *
+ * Never loses the user's settings: when the file is missing, unreadable, not valid JSON
+ * (e.g. read half-written while Claude Code saves it) or not a JSON object, nothing is
+ * written. Before a change, the current file is copied to `<file>.claude-control-backup`,
+ * and the new content replaces it atomically (temp file + rename), following a symlinked
+ * settings file to its target.
+ *
+ * @param settingsPath - Path of the Claude Code `settings.json`
+ * @param hookCommand - Command of the hook to register
+ * @returns Whether the hooks are registered afterwards
+ */
+export async function registerHooks(settingsPath: string, hookCommand: string): Promise<boolean> {
+  let targetPath: string;
+  let raw: string;
+  try {
+    targetPath = await realpath(settingsPath);
+    raw = await readFile(targetPath, "utf-8");
+  } catch {
+    console.warn("claude-control: settings.json is missing or unreadable, hooks not installed");
+    return false;
+  }
+
+  let settings: unknown;
+  try {
+    settings = JSON.parse(raw);
+  } catch {
+    console.warn("claude-control: settings.json is not valid JSON, left untouched; hooks not installed");
+    return false;
+  }
+  if (typeof settings !== "object" || settings === null || Array.isArray(settings)) {
+    console.warn("claude-control: settings.json is not a JSON object, left untouched; hooks not installed");
+    return false;
+  }
+
+  const settingsObject = settings as Record<string, unknown>;
+  const hooks = (settingsObject.hooks ?? {}) as Record<string, unknown[]>;
+  let changed = false;
+
+  for (const event of HOOK_EVENTS) {
+    const existing = hooks[event] ?? [];
+    // Check if our hook is already registered
+    const alreadyRegistered = (existing as Array<{ hooks?: Array<{ command?: string }> }>).some((entry) =>
+      entry.hooks?.some((h) => h.command === hookCommand),
+    );
+
+    if (!alreadyRegistered) {
+      const matcher = event === "PostToolUseFailure" ? "Bash" : "";
+      const newEntry = {
+        matcher,
+        hooks: [
+          {
+            type: "command",
+            command: hookCommand,
+            timeout: 5,
+            async: true,
+          },
+        ],
+      };
+      hooks[event] = [...(existing as unknown[]), newEntry];
+      changed = true;
+    }
+  }
+
+  if (!changed) return true;
+
+  try {
+    await access(targetPath, constants.W_OK);
+  } catch {
+    console.warn("claude-control: settings.json is not writable, hooks not installed");
+    return false;
+  }
+
+  settingsObject.hooks = hooks;
+  const { mode } = await stat(targetPath);
+  const tempPath = `${targetPath}.claude-control-tmp-${process.pid}`;
+  await writeFile(`${targetPath}.claude-control-backup`, raw, { encoding: "utf-8", mode });
+  try {
+    await writeFile(tempPath, JSON.stringify(settingsObject, null, 2) + "\n", { encoding: "utf-8", mode });
+    await rename(tempPath, targetPath);
+  } catch (error) {
+    await rm(tempPath, { force: true });
+    throw error;
+  }
+  return true;
 }
 
 export function areHooksInstalled(): boolean {

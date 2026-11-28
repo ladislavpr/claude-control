@@ -2,6 +2,7 @@ import { exec, execFile } from "child_process";
 import { stat } from "fs/promises";
 import { NextResponse } from "next/server";
 import { promisify } from "util";
+import { isValidScreenIndex, isWebUrl } from "@/lib/action-validation";
 import { CHROMIUM_BROWSERS } from "@/lib/close-tabs";
 import { BROWSER_OPTIONS, EDITOR_OPTIONS, GIT_GUI_OPTIONS, loadConfig } from "@/lib/config";
 import {
@@ -13,6 +14,7 @@ import {
   sendText,
 } from "@/lib/terminal";
 import { escapeForAppleScript } from "@/lib/terminal/adapters/shared";
+import { isClaudeProcess } from "@/lib/process-utils";
 
 const execFileAsync = promisify(execFile);
 const execAsync = promisify(exec);
@@ -79,6 +81,11 @@ export async function POST(request: Request) {
 
     if (!action) {
       return NextResponse.json({ error: "Missing action" }, { status: 400 });
+    }
+
+    // targetScreen ends up inside an AppleScript: accept only a small integer.
+    if (targetScreen !== undefined && !isValidScreenIndex(targetScreen)) {
+      return NextResponse.json({ error: "Invalid targetScreen" }, { status: 400 });
     }
 
     // "iterm" is accepted as backward compat for "focus"
@@ -150,6 +157,10 @@ export async function POST(request: Request) {
         if (!message) {
           return NextResponse.json({ error: "Missing message" }, { status: 400 });
         }
+        // Only ever type into a Claude session, never into an arbitrary shell's terminal.
+        if (typeof pid !== "number" || !(await isClaudeProcess(pid))) {
+          return NextResponse.json({ error: "PID is not a claude process" }, { status: 403 });
+        }
         const [tree, panes] = await Promise.all([buildProcessTree(), detectAllTmuxPanes()]);
         const info = await detectTerminal(pid, tree, panes);
         await sendText(info, message);
@@ -162,6 +173,9 @@ export async function POST(request: Request) {
         if (!keystroke) {
           return NextResponse.json({ error: "Missing keystroke" }, { status: 400 });
         }
+        if (typeof pid !== "number" || !(await isClaudeProcess(pid))) {
+          return NextResponse.json({ error: "PID is not a claude process" }, { status: 403 });
+        }
         const [tree, panes] = await Promise.all([buildProcessTree(), detectAllTmuxPanes()]);
         const info = await detectTerminal(pid, tree, panes);
         await sendKeystroke(info, keystroke);
@@ -170,6 +184,9 @@ export async function POST(request: Request) {
       case "open-url": {
         if (!url) {
           return NextResponse.json({ error: "Missing url" }, { status: 400 });
+        }
+        if (!isWebUrl(url)) {
+          return NextResponse.json({ error: "Only http and https URLs can be opened" }, { status: 400 });
         }
         const browserConfig = await loadConfig();
         const browserDef = BROWSER_OPTIONS.find((b) => b.id === browserConfig.browser) ?? BROWSER_OPTIONS[0];
