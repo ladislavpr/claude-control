@@ -108,5 +108,10 @@ export interface SessionSummary {
   phase: SummaryPhase;
   /** 1-2 sentences: what the session works on and where it stands. */
   text: string;
+  /** The session's lastActivity the summary was made from; differs once the session moved on. */
+  basedOn: string;
   generatedAt: string;
 }
+
+/** A summary as the API returns it: the summary, or why there is none. */
+export type SummaryResult = SessionSummary | { error: string };

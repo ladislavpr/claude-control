@@ -112,13 +112,13 @@ The token raises the bar but is not a hard boundary against code that already ru
 
 ### Session summaries
 
-The Summarize button sends the end of each visible session's conversation (about 12,000 characters of the latest messages, with tool calls reduced to their names) to `claude -p` on Haiku, with your existing Claude Code login. Each call:
+The Summarize button sends the end of each visible session's conversation (at most 12,000 characters of the latest messages, with tool calls reduced to their names) to `claude -p` on Haiku, through your Claude Code login and provider settings (Bedrock, Vertex or a gateway set in `settings.json` apply too). Each call:
 
 - gets the conversation on stdin, never as a command-line argument, so `ps` does not show it;
-- runs from the temp directory with no tools (`--tools ""`), no MCP servers, no settings or project `CLAUDE.md`, and is not saved as a session;
-- must answer with a JSON object of a known phase and a short text; anything else is shown as "No summary", so text inside a transcript cannot change what the card shows beyond the summary itself.
+- runs from the temp directory with no tools (`--tools ""`) and in `--safe-mode`: no `CLAUDE.md`, hooks, plugins, skills or MCP servers; it is not saved as a session;
+- gets its instructions as the system prompt, with the conversation fenced as data in the message, and must answer in a fixed JSON schema (`--json-schema`) with a known phase and a short text. Anything else is shown as "No summary", so text inside a transcript cannot change what the card shows beyond the summary itself.
 
-Summaries are cached in memory until a session's transcript changes, so clicking again only re-summarizes sessions that moved on. Each summary costs about half a cent. They are only made when you click; nothing runs in the background.
+At most 3 calls run at once. Summaries are cached in memory until a session's transcript changes, and a second click while one is running shares that run, so clicking again only re-summarizes sessions that moved on. A summary of a session that has moved on since is dimmed and marked outdated. Each summary costs well under a cent. They are only made when you click; nothing runs in the background.
 
 ### Status classification
 

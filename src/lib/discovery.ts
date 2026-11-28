@@ -1,5 +1,6 @@
 import { readdir, stat } from "fs/promises";
 import { join } from "path";
+import { claudeRunPids } from "./claude-cli";
 import { ORPHAN_CHECK_INTERVAL_MS } from "./constants";
 import { getGitDiff, getGitSummary, getMainWorktreePath, getPrUrl } from "./git-info";
 import { repoNameFromPath, workingDirToProjectDir } from "./paths";
@@ -183,8 +184,9 @@ export async function discoverSessions(): Promise<ClaudeSession[]> {
   // Fail the request instead of answering "no sessions": the dashboard then keeps its last list.
   if (processTree.size === 0) throw new Error("Could not list processes (ps failed)");
 
-  // Not every process named `claude` is a session (e.g. the Claude in Chrome bridge)
-  const pids = sessionPids(findClaudePidsFromTree(processTree), registry);
+  // Not every process named `claude` is a session (e.g. the Claude in Chrome bridge, or the
+  // `claude -p` runs this app starts for summaries)
+  const pids = sessionPids(findClaudePidsFromTree(processTree), registry).filter((pid) => !claudeRunPids.has(pid));
   // When lsof has no cwd for a session (it timed out or the process just changed), fall back to
   // the cwd Claude Code recorded in its registry instead of dropping the session.
   const processInfos = (await getAllProcessInfos(pids, processTree)).map((info) =>

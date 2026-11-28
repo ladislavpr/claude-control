@@ -2,13 +2,13 @@
 
 import { useState } from "react";
 import { useSettings } from "@/hooks/useSettings";
-import { ClaudeSession, PrStatus, SessionStatus } from "@/lib/types";
+import { ClaudeSession, PrStatus, SessionStatus, SummaryResult } from "@/lib/types";
 import { GitSummary } from "./GitSummary";
 import { OutputPreview } from "./OutputPreview";
 import { PrStatusBadge } from "./PrStatusBadge";
 import { QuickActions } from "./QuickActions";
 import { QuickReply } from "./QuickReply";
-import { SessionSummaryView, SummaryResult } from "./SessionSummaryView";
+import { SessionSummaryView } from "./SessionSummaryView";
 import { StatusBadge } from "./StatusBadge";
 import { TaskSummaryView } from "./TaskSummaryView";
 
@@ -254,7 +254,7 @@ export function SessionCard({
             )}
           </div>
 
-          <SessionSummaryView summary={summary} loading={summarizing} />
+          <SessionSummaryView summary={summary} loading={summarizing} lastActivity={session.lastActivity} />
 
           {/* Quick reply for waiting sessions */}
           {showQuickReply && (

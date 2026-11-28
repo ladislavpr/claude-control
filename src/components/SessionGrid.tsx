@@ -3,10 +3,9 @@
 import { sendKeystrokeAction } from "@/lib/actions";
 import { groupSessions } from "@/lib/group-sessions";
 import { isSessionStale } from "@/lib/stale";
-import { ClaudeSession, PrStatus, ViewMode } from "@/lib/types";
+import { ClaudeSession, PrStatus, SummaryResult, ViewMode } from "@/lib/types";
 import { SessionCard } from "./SessionCard";
 import { SessionRow } from "./SessionRow";
-import { SummaryResult } from "./SessionSummaryView";
 
 function prettifyName(name: string): string {
   return name.replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());

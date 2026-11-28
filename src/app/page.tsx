@@ -6,7 +6,7 @@ import { DashboardHeader } from "@/components/DashboardHeader";
 import { KeyboardHints } from "@/components/KeyboardHints";
 import { NewSessionModal } from "@/components/NewSessionModal";
 import { SessionGrid } from "@/components/SessionGrid";
-import type { SummaryResult } from "@/components/SessionSummaryView";
+
 import { useDesktopNotification } from "@/hooks/useDesktopNotification";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 import { useNotificationSound } from "@/hooks/useNotificationSound";
@@ -15,7 +15,7 @@ import { useSessions } from "@/hooks/useSessions";
 import { useSettings } from "@/hooks/useSettings";
 import { flattenGroupedSessions } from "@/lib/group-sessions";
 import { isSessionStale } from "@/lib/stale";
-import { SessionStatus, ViewMode } from "@/lib/types";
+import { SessionStatus, SummaryResult, ViewMode } from "@/lib/types";
 
 export default function Dashboard() {
   const { sessions, isLoading, error, refresh } = useSessions();
@@ -129,7 +129,7 @@ export default function Dashboard() {
   const handleSummarize = useCallback(async () => {
     const ids = visibleSessions.map((s) => s.id);
     setSummarizingIds(new Set(ids));
-    // No try/finally: the React Compiler (and its lint rules) skip components that use it.
+    // No try/finally: the react-hooks lint rules (React Compiler based) skip a component using it.
     const results = await fetch("/api/sessions/summaries", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
@@ -143,7 +143,15 @@ export default function Dashboard() {
         const error = err instanceof Error ? err.message : "request failed";
         return Object.fromEntries(ids.map((id) => [id, { error }])) as Record<string, SummaryResult>;
       });
-    setSummaries((prev) => ({ ...prev, ...results }));
+    setSummaries((prev) => {
+      const next = { ...prev };
+      for (const [id, result] of Object.entries(results)) {
+        // A failed refresh keeps the previous summary (shown as outdated) rather than erasing it.
+        const previous = prev[id];
+        if (!("error" in result) || !previous || "error" in previous) next[id] = result;
+      }
+      return next;
+    });
     setSummarizingIds(new Set());
   }, [visibleSessions]);
 
