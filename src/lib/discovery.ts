@@ -179,9 +179,17 @@ export async function discoverSessions(): Promise<ClaudeSession[]> {
     readSessionRegistry(),
     loadSessionMeta(),
   ]);
+  // buildProcessTree returns an empty tree when `ps` fails (a machine always has processes).
+  // Fail the request instead of answering "no sessions": the dashboard then keeps its last list.
+  if (processTree.size === 0) throw new Error("Could not list processes (ps failed)");
+
   // Not every process named `claude` is a session (e.g. the Claude in Chrome bridge)
   const pids = sessionPids(findClaudePidsFromTree(processTree), registry);
-  const processInfos = await getAllProcessInfos(pids, processTree);
+  // When lsof has no cwd for a session (it timed out or the process just changed), fall back to
+  // the cwd Claude Code recorded in its registry instead of dropping the session.
+  const processInfos = (await getAllProcessInfos(pids, processTree)).map((info) =>
+    info.workingDirectory ? info : { ...info, workingDirectory: registry?.entries.get(info.pid)?.cwd ?? null },
+  );
 
   // Clean up terminal cache entries for dead PIDs
   const activePids = new Set(pids);

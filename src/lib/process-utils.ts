@@ -12,31 +12,47 @@ export interface ProcessInfo {
 }
 
 /**
- * Get working directories for multiple PIDs in a single `lsof` call.
- * Uses `-Fpn -d cwd` for parseable output filtered to cwd entries only.
- * Output format: p<pid>\nfcwd\nn<path> per process — `f` lines are
+ * Parse `lsof -Fpn -d cwd` output: p<pid>\nfcwd\nn<path> per process. `f` lines are
  * intentionally skipped since we only need `p` (PID) and `n` (path).
  */
-export async function getBatchWorkingDirectories(pids: number[]): Promise<Map<number, string>> {
+export function parseLsofCwds(stdout: string): Map<number, string> {
   const result = new Map<number, string>();
-  if (pids.length === 0) return result;
-  try {
-    const { stdout } = await execFileAsync("lsof", ["-p", pids.join(","), "-Fpn", "-d", "cwd"], {
-      timeout: PROCESS_TIMEOUT_MS,
-    });
-    let currentPid: number | null = null;
-    for (const line of stdout.split("\n")) {
-      if (line.startsWith("p")) {
-        currentPid = parseInt(line.slice(1), 10);
-      } else if (line.startsWith("n") && currentPid !== null) {
-        result.set(currentPid, line.slice(1));
-        currentPid = null;
-      }
+  let currentPid: number | null = null;
+  for (const line of stdout.split("\n")) {
+    if (line.startsWith("p")) {
+      currentPid = parseInt(line.slice(1), 10);
+    } else if (line.startsWith("n") && currentPid !== null) {
+      result.set(currentPid, line.slice(1));
+      currentPid = null;
     }
-  } catch {
-    /* ignore — PIDs may have exited */
   }
   return result;
+}
+
+/**
+ * Get working directories for multiple PIDs in a single `lsof` call.
+ * - `-a` ANDs the filters: only the cwd of these PIDs. Without it lsof ORs them and inspects the
+ *   cwd of every process on the machine, which is slow and can hang on an unreachable network or
+ *   cloud drive (e.g. while offline).
+ * - `-b` avoids kernel calls that can block, `-n -P` skips host/port lookups, `-w` warnings.
+ * - lsof exits with 1 when one of the PIDs has exited, but still prints the others: use them.
+ */
+export async function getBatchWorkingDirectories(pids: number[]): Promise<Map<number, string>> {
+  if (pids.length === 0) return new Map();
+  let stdout = "";
+  try {
+    ({ stdout } = await execFileAsync(
+      "lsof",
+      ["-a", "-b", "-n", "-P", "-w", "-p", pids.join(","), "-Fpn", "-d", "cwd"],
+      {
+        timeout: PROCESS_TIMEOUT_MS,
+      },
+    ));
+  } catch (error) {
+    const partial = (error as { stdout?: unknown }).stdout;
+    stdout = typeof partial === "string" ? partial : "";
+  }
+  return parseLsofCwds(stdout);
 }
 
 /**
