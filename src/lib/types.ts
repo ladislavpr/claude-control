@@ -99,3 +99,14 @@ export interface SessionGroup {
   repoPath: string;
   sessions: ClaudeSession[];
 }
+
+/** Where a session stands, as judged by the summary model. */
+export type SummaryPhase = "done" | "in_progress" | "waiting_for_user" | "blocked";
+
+/** A short, model-written status of one session (the dashboard's "Summarize" button). */
+export interface SessionSummary {
+  phase: SummaryPhase;
+  /** 1-2 sentences: what the session works on and where it stands. */
+  text: string;
+  generatedAt: string;
+}

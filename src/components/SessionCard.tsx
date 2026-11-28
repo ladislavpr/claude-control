@@ -8,6 +8,7 @@ import { OutputPreview } from "./OutputPreview";
 import { PrStatusBadge } from "./PrStatusBadge";
 import { QuickActions } from "./QuickActions";
 import { QuickReply } from "./QuickReply";
+import { SessionSummaryView, SummaryResult } from "./SessionSummaryView";
 import { StatusBadge } from "./StatusBadge";
 import { TaskSummaryView } from "./TaskSummaryView";
 
@@ -66,6 +67,8 @@ export function SessionCard({
   onStartEdit,
   onSaveMeta,
   onCancelEdit,
+  summary,
+  summarizing,
 }: {
   session: ClaudeSession;
   targetScreen?: number | null;
@@ -82,6 +85,8 @@ export function SessionCard({
   onStartEdit?: () => void;
   onSaveMeta?: (updates: { title?: string; description?: string }) => void;
   onCancelEdit?: () => void;
+  summary?: SummaryResult;
+  summarizing?: boolean;
 }) {
   const isSuppressed = !!actedOn;
   const showQuickReply = session.status === "waiting" && session.pid && !isSuppressed;
@@ -248,6 +253,8 @@ export function SessionCard({
               <OutputPreview preview={session.preview} status={session.status} />
             )}
           </div>
+
+          <SessionSummaryView summary={summary} loading={summarizing} />
 
           {/* Quick reply for waiting sessions */}
           {showQuickReply && (

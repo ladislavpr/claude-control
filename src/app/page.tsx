@@ -6,6 +6,7 @@ import { DashboardHeader } from "@/components/DashboardHeader";
 import { KeyboardHints } from "@/components/KeyboardHints";
 import { NewSessionModal } from "@/components/NewSessionModal";
 import { SessionGrid } from "@/components/SessionGrid";
+import type { SummaryResult } from "@/components/SessionSummaryView";
 import { useDesktopNotification } from "@/hooks/useDesktopNotification";
 import { useKeyboardShortcuts } from "@/hooks/useKeyboardShortcuts";
 import { useNotificationSound } from "@/hooks/useNotificationSound";
@@ -120,6 +121,31 @@ export default function Dashboard() {
   const visibleSessions = hideStale
     ? sessions.filter((s) => !isSessionStale(s.lastActivity, staleThresholdMinutes))
     : sessions;
+
+  // Model-written summaries, by session id (the "Summarize" button)
+  const [summaries, setSummaries] = useState<Record<string, SummaryResult>>({});
+  const [summarizingIds, setSummarizingIds] = useState<Set<string>>(new Set());
+
+  const handleSummarize = useCallback(async () => {
+    const ids = visibleSessions.map((s) => s.id);
+    setSummarizingIds(new Set(ids));
+    // No try/finally: the React Compiler (and its lint rules) skip components that use it.
+    const results = await fetch("/api/sessions/summaries", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ ids }),
+    })
+      .then(async (res) => {
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        return ((await res.json()) as { summaries: Record<string, SummaryResult> }).summaries;
+      })
+      .catch((err: unknown) => {
+        const error = err instanceof Error ? err.message : "request failed";
+        return Object.fromEntries(ids.map((id) => [id, { error }])) as Record<string, SummaryResult>;
+      });
+    setSummaries((prev) => ({ ...prev, ...results }));
+    setSummarizingIds(new Set());
+  }, [visibleSessions]);
 
   const { selectedIndex, setSelectedIndex, selectedSession, actionFeedback } = useKeyboardShortcuts({
     sessions: visibleSessions,
@@ -303,6 +329,8 @@ export default function Dashboard() {
         staleCount={staleCount}
         hideStale={hideStale}
         onToggleHideStale={handleToggleHideStale}
+        onSummarize={handleSummarize}
+        summarizing={summarizingIds.size > 0}
       />
 
       {isLoading && sessions.length === 0 && (
@@ -345,6 +373,8 @@ export default function Dashboard() {
           onStartEdit={handleStartEdit}
           onSaveMeta={handleSaveMeta}
           onCancelEdit={handleCancelEdit}
+          summaries={summaries}
+          summarizingIds={summarizingIds}
         />
       )}
 

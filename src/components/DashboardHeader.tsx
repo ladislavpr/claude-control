@@ -10,6 +10,9 @@ interface Props {
   staleCount: number;
   hideStale: boolean;
   onToggleHideStale: () => void;
+  /** Summarize the visible sessions; shown in grid view, where cards display the summaries. */
+  onSummarize?: () => void;
+  summarizing?: boolean;
 }
 
 export function DashboardHeader({
@@ -20,6 +23,8 @@ export function DashboardHeader({
   staleCount,
   hideStale,
   onToggleHideStale,
+  onSummarize,
+  summarizing,
 }: Props) {
   return (
     <header className="mb-10">
@@ -98,6 +103,27 @@ export function DashboardHeader({
               </button>
             )}
           </div>
+          {onSummarize && viewMode === "grid" && sessionCount > 0 && (
+            <button
+              onClick={onSummarize}
+              disabled={summarizing}
+              className="has-tooltip flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-sm font-medium text-zinc-400 hover:text-zinc-100 bg-zinc-900/80 hover:bg-zinc-800 border border-zinc-800/50 hover:border-zinc-700 transition-colors titlebar-no-drag disabled:opacity-60 disabled:cursor-wait"
+              data-tip="Summarize each session with Claude (Haiku); unchanged sessions reuse their last summary"
+            >
+              {summarizing ? (
+                <span className="w-3.5 h-3.5 rounded-full border-2 border-zinc-700 border-t-zinc-300 animate-spin" />
+              ) : (
+                <svg className="w-4 h-4" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+                  <path
+                    strokeLinecap="round"
+                    strokeLinejoin="round"
+                    d="M9.813 15.904L9 18.75l-.813-2.846a4.5 4.5 0 00-3.09-3.09L2.25 12l2.846-.813a4.5 4.5 0 003.09-3.09L9 5.25l.813 2.846a4.5 4.5 0 003.09 3.09L15.75 12l-2.846.813a4.5 4.5 0 00-3.09 3.09z"
+                  />
+                </svg>
+              )}
+              {summarizing ? "Summarizing…" : "Summarize"}
+            </button>
+          )}
           {onNewSession && (
             <button
               onClick={onNewSession}

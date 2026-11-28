@@ -6,6 +6,7 @@ import { isSessionStale } from "@/lib/stale";
 import { ClaudeSession, PrStatus, ViewMode } from "@/lib/types";
 import { SessionCard } from "./SessionCard";
 import { SessionRow } from "./SessionRow";
+import { SummaryResult } from "./SessionSummaryView";
 
 function prettifyName(name: string): string {
   return name.replace(/[-_]+/g, " ").replace(/\b\w/g, (c) => c.toUpperCase());
@@ -112,6 +113,8 @@ export function SessionGrid({
   onStartEdit,
   onSaveMeta,
   onCancelEdit,
+  summaries,
+  summarizingIds,
 }: {
   sessions: ClaudeSession[];
   viewMode: ViewMode;
@@ -129,6 +132,8 @@ export function SessionGrid({
   onStartEdit?: (sessionId: string) => void;
   onSaveMeta?: (sessionId: string, updates: { title?: string; description?: string }) => void;
   onCancelEdit?: () => void;
+  summaries?: Record<string, SummaryResult>;
+  summarizingIds?: Set<string>;
 }) {
   if (sessions.length === 0) {
     return (
@@ -212,6 +217,8 @@ export function SessionGrid({
         onStartEdit={onStartEdit ? () => onStartEdit(session.id) : undefined}
         onSaveMeta={onSaveMeta ? (updates) => onSaveMeta(session.id, updates) : undefined}
         onCancelEdit={onCancelEdit}
+        summary={summaries?.[session.id]}
+        summarizing={summarizingIds?.has(session.id)}
       />
     );
   };

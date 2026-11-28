@@ -20,6 +20,7 @@ When you're running several Claude Code instances across different repos and wor
 - **PR status badges** — Live CI check rollup (passing/failing/pending), review decision, unresolved threads, merge conflicts, and merged/closed state
 - **Task context** — Extracts Linear issue titles and descriptions from MCP tool results to show what each session is working on
 - **Conversation preview** — Shows the last assistant message, active tool, and user prompt for each session
+- **Session summaries** — The Summarize button (grid view) asks Claude (Haiku) for a 1-2 sentence status of each session and whether it is done, in progress, blocked or needs you (see [Session summaries](#session-summaries))
 - **Approve/reject from dashboard** — Approve or reject tool-use permission prompts directly from the dashboard without switching to the terminal
 - **Keyboard shortcuts** — Number keys (1-9) to select sessions, Tab/Shift+Tab to cycle, A/X to approve/reject, Enter to focus terminal, E/G/F/P for editor/git/finder/PR
 - **Desktop notifications** — Native macOS notifications when sessions finish working or need attention (configurable)
@@ -108,6 +109,16 @@ The API can type into terminals, kill processes and create worktrees, so the ser
 - Text and keystrokes can only be sent to `claude` processes, and keystrokes only as named keys or single characters; `open-url` only opens `http`/`https` links; editor, Finder and git GUI only open directories; the screen index must be a small integer.
 
 The token raises the bar but is not a hard boundary against code that already runs as your user. Such code can read the app's memory, or edit `~/.claude-control/config.json`, whose `initialCommand` runs in every new session the app creates. Anyone holding the token can run any command the same way.
+
+### Session summaries
+
+The Summarize button sends the end of each visible session's conversation (about 12,000 characters of the latest messages, with tool calls reduced to their names) to `claude -p` on Haiku, with your existing Claude Code login. Each call:
+
+- gets the conversation on stdin, never as a command-line argument, so `ps` does not show it;
+- runs from the temp directory with no tools (`--tools ""`), no MCP servers, no settings or project `CLAUDE.md`, and is not saved as a session;
+- must answer with a JSON object of a known phase and a short text; anything else is shown as "No summary", so text inside a transcript cannot change what the card shows beyond the summary itself.
+
+Summaries are cached in memory until a session's transcript changes, so clicking again only re-summarizes sessions that moved on. Each summary costs about half a cent. They are only made when you click; nothing runs in the background.
 
 ### Status classification
 
