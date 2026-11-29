@@ -42,11 +42,13 @@ end tell`;
  * Like focusScript, but without `activate`: `select` reorders the window to the front of the
  * screen, right behind the active app, while iTerm stays in the background. Prints "true" when
  * the session was raised. (`set index of aWindow` would only reorder iTerm's own windows; it
- * does not bring the window above another app's.)
+ * does not bring the window above another app's.) Never launches iTerm: a raise follows a mere
+ * selection, and a cached tty may belong to an iTerm that has quit since.
  */
 export function raiseScript(ttyPath: string): string {
   const safeTty = escapeForAppleScript(ttyPath);
-  return `tell application "iTerm"
+  return `if application id "com.googlecode.iterm2" is not running then return false
+tell application "iTerm"
   repeat with aWindow in windows
     repeat with aTab in tabs of aWindow
       repeat with aSession in sessions of aTab

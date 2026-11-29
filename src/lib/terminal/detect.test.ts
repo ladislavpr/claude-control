@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { findClaudePidsFromTree, findTerminalInTree, isOrphaned, matchTerminal } from "./detect";
 import type { ProcessTreeEntry } from "./types";
 
@@ -228,5 +228,60 @@ describe("isOrphaned", () => {
       [1, { ppid: 0, cpuPercent: 0, comm: "launchd" }],
     ]);
     expect(isOrphaned(100, tree, false)).toBe(true);
+  });
+});
+
+describe("detectTerminal cache", () => {
+  const CLAUDE = 100;
+  const pane = {
+    tty: "/dev/ttys005",
+    paneId: "%5",
+    sessionName: "main",
+    windowIndex: 1,
+    paneIndex: 0,
+    target: "main:1.0",
+  };
+  const panes = new Map([[pane.tty, pane]]);
+  /** iTerm (pid 400) hosts the tmux clients; the claude process runs under the tmux server. */
+  const treeWithClient = (clientPid: number) =>
+    new Map<number, ProcessTreeEntry>([
+      [CLAUDE, { ppid: 300, comm: "claude", cpuPercent: 0 }],
+      [300, { ppid: 1, comm: "tmux", cpuPercent: 0 }],
+      [400, { ppid: 1, comm: "/Applications/iTerm.app/Contents/MacOS/iTerm2", cpuPercent: 0 }],
+      [clientPid, { ppid: 400, comm: "tmux", cpuPercent: 0 }],
+    ]);
+
+  async function loadDetect(clients: () => string) {
+    vi.resetModules();
+    const execMock = vi.fn().mockImplementation((...args: unknown[]) => {
+      const cb = args[args.length - 1] as (err: null, result: { stdout: string; stderr: string }) => void;
+      const stdout = args[0] === "ps" ? "ttys005\n" : clients();
+      cb(null, { stdout, stderr: "" });
+    });
+    vi.doMock("child_process", () => ({ execFile: execMock }));
+    return { ...(await import("./detect")), execMock };
+  }
+
+  it("reuses the cached terminal while the session's tmux client runs", async () => {
+    const { detectTerminal, execMock } = await loadDetect(() => "/dev/ttys003\t500\tmain\n");
+
+    const first = await detectTerminal(CLAUDE, treeWithClient(500), panes);
+    const calls = execMock.mock.calls.length;
+    const second = await detectTerminal(CLAUDE, treeWithClient(500), panes);
+
+    expect(first).toMatchObject({ app: "iterm", tmux: { clientPid: 500, clientTty: "/dev/ttys003" } });
+    expect(second).toBe(first);
+    expect(execMock.mock.calls.length).toBe(calls);
+  });
+
+  it("detects again once the cached tmux client has exited (reattached from another tab)", async () => {
+    let clients = "/dev/ttys003\t500\tmain\n";
+    const { detectTerminal } = await loadDetect(() => clients);
+    await detectTerminal(CLAUDE, treeWithClient(500), panes);
+
+    clients = "/dev/ttys009\t600\tmain\n";
+    const after = await detectTerminal(CLAUDE, treeWithClient(600), panes);
+
+    expect(after.tmux).toMatchObject({ clientPid: 600, clientTty: "/dev/ttys009" });
   });
 });

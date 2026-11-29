@@ -243,7 +243,10 @@ export async function detectTerminal(
   tmuxClients?: TmuxClientInfo[],
 ): Promise<TerminalInfo> {
   const cached = terminalCache.get(pid);
-  if (cached) return cached;
+  // A session in tmux outlives its tmux client (the terminal tab may have closed, or the user
+  // reattached elsewhere): an entry whose client has exited no longer says where the session is.
+  const clientGone = cached?.tmux?.clientPid !== undefined && !processTree.has(cached.tmux.clientPid);
+  if (cached && !clientGone) return cached;
 
   try {
     const tty = await getTtyForPid(pid);
@@ -342,4 +345,10 @@ export function getTerminalAppName(app: TerminalApp): string {
     if (entry.app === app) return entry.appName;
   }
   return app;
+}
+
+/** Detect the terminal of a claude PID from a fresh process tree and tmux pane list. */
+export async function resolveTerminal(pid: number): Promise<TerminalInfo> {
+  const [tree, panes] = await Promise.all([buildProcessTree(), detectAllTmuxPanes()]);
+  return detectTerminal(pid, tree, panes);
 }

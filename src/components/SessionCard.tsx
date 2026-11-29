@@ -244,11 +244,12 @@ export function SessionCard({
                   }
                 }
                 editing
+                selected={selected ?? false}
                 onSave={onSaveMeta}
                 onCancel={onCancelEdit}
               />
             ) : session.taskSummary ? (
-              <TaskSummaryView task={session.taskSummary} onStartEdit={onStartEdit} selected={selected} />
+              <TaskSummaryView task={session.taskSummary} onStartEdit={onStartEdit} selected={selected ?? false} />
             ) : (
               <OutputPreview preview={session.preview} status={session.status} />
             )}

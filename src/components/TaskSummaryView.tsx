@@ -10,7 +10,7 @@ interface TaskSummaryViewProps {
   onCancel?: () => void;
   onStartEdit?: () => void;
   /** Whether the card is selected. Clicks on an unselected card's summary go to the card. */
-  selected?: boolean;
+  selected: boolean;
 }
 
 export function TaskSummaryView({ task, editing, onSave, onCancel, onStartEdit, selected }: TaskSummaryViewProps) {
@@ -121,6 +121,7 @@ export function TaskSummaryView({ task, editing, onSave, onCancel, onStartEdit, 
       onDoubleClick={(e) => {
         e.preventDefault();
         e.stopPropagation();
+        setExpanded(false);
         onStartEdit?.();
       }}
       className={task.description ? "cursor-pointer" : ""}

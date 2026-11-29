@@ -170,14 +170,6 @@ export default function Dashboard() {
   });
   useRaiseSelectedSession(selectedSession?.pid);
 
-  // Clear stale-session selection when toggled into hidden state
-  useEffect(() => {
-    if (!hideStale || selectedIndex === null || selectedIndex === undefined) return;
-    if (selectedIndex >= visibleSessions.length) {
-      setSelectedIndex(null);
-    }
-  }, [hideStale, selectedIndex, visibleSessions.length, setSelectedIndex]);
-
   // Clear optimistic state when backend catches up or after timeout
   useEffect(() => {
     const ids = Object.keys(actedSessions);
@@ -228,11 +220,12 @@ export default function Dashboard() {
   const playChime = useNotificationSound();
   const handleNotificationClick = useCallback(
     (sessionId: string) => {
-      const ordered = flattenGroupedSessions(sessions);
+      // Positions are in the grid order of the visible sessions, not of all sessions.
+      const ordered = flattenGroupedSessions(visibleSessions);
       const idx = ordered.findIndex((s) => s.id === sessionId);
       if (idx >= 0) setSelectedIndex(idx);
     },
-    [sessions, setSelectedIndex],
+    [visibleSessions, setSelectedIndex],
   );
   const sendNotification = useDesktopNotification(alwaysNotify, handleNotificationClick);
 

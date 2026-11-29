@@ -31,23 +31,31 @@ export function useKeyboardShortcuts({
   hideStale,
   onToggleHideStale,
 }: UseKeyboardShortcutsOptions) {
-  const [selectedIndex, setSelectedIndex] = useState<number | null>(null);
+  // The selection follows the session, not its position: a poll that re-sorts the list, or a
+  // session that ends or goes stale, must not move the highlight to another card (and raise that
+  // card's terminal). A selected session that disappears simply leaves nothing selected.
+  const [selectedId, setSelectedId] = useState<string | null>(null);
   const [actionFeedback, setActionFeedback] = useState<{ label: string; color: string } | null>(null);
   const { editorAvailable, gitGuiAvailable } = useSettings();
 
   // Use the same grouped+flattened order as the grid renders
   const orderedSessions = useMemo(() => flattenGroupedSessions(sessions), [sessions]);
 
-  // Clamp selection when sessions change (React 19 "adjust state during render" pattern)
-  const [prevLength, setPrevLength] = useState(orderedSessions.length);
-  if (orderedSessions.length !== prevLength) {
-    setPrevLength(orderedSessions.length);
-    if (selectedIndex !== null && selectedIndex >= orderedSessions.length) {
-      setSelectedIndex(orderedSessions.length > 0 ? orderedSessions.length - 1 : null);
-    }
-  }
+  const foundIndex = selectedId === null ? -1 : orderedSessions.findIndex((s) => s.id === selectedId);
+  const selectedIndex = foundIndex >= 0 ? foundIndex : null;
+  const selectedSession = selectedIndex !== null ? orderedSessions[selectedIndex] : null;
 
-  const selectedSession = selectedIndex !== null ? (orderedSessions[selectedIndex] ?? null) : null;
+  /** Select by position in the grid order (keys, clicks); stored as the session's id. */
+  const setSelectedIndex = useCallback(
+    (next: number | null | ((prev: number | null) => number | null)) => {
+      setSelectedId((prevId) => {
+        const prevIndex = prevId === null ? -1 : orderedSessions.findIndex((s) => s.id === prevId);
+        const nextIndex = typeof next === "function" ? next(prevIndex >= 0 ? prevIndex : null) : next;
+        return nextIndex === null ? null : (orderedSessions[nextIndex]?.id ?? null);
+      });
+    },
+    [orderedSessions],
+  );
 
   const flash = useCallback((label: string, color: string = "blue") => {
     setActionFeedback({ label, color });
@@ -252,6 +260,7 @@ export function useKeyboardShortcuts({
   }, [
     orderedSessions,
     selectedSession,
+    setSelectedIndex,
     openAction,
     sendKeystroke,
     flash,

@@ -20,6 +20,7 @@ export {
   getTtyForPid,
   getTtysForPids,
   matchTerminal,
+  resolveTerminal,
 } from "./detect";
 export type {
   ProcessTreeEntry,

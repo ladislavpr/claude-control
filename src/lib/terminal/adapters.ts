@@ -40,15 +40,15 @@ export async function focusSession(info: TerminalInfo): Promise<void> {
 
 /**
  * Bring the session's terminal window to the front without activating the terminal app: it
- * lands right behind the active app and the keyboard stays there. Resolves false when the
- * terminal cannot do that, or the window is minimized or hidden.
+ * lands right behind the active app and the keyboard stays there. Does nothing when the
+ * terminal cannot do that, or the window is minimized or hidden. In tmux, the client is
+ * switched to the session's pane only once its window was raised, so it shows the session.
  */
-export async function raiseSession(info: TerminalInfo): Promise<boolean> {
+export async function raiseSession(info: TerminalInfo): Promise<void> {
   const effectiveInfo = terminalTabInfo(info);
   const adapter = getAdapter(effectiveInfo.app);
-  if (!adapter?.raise) return false;
-  await selectTmuxPane(info);
-  return adapter.raise(effectiveInfo);
+  if (!adapter?.raise) return;
+  if (await adapter.raise(effectiveInfo)) await selectTmuxPane(info);
 }
 
 export async function closeSession(info: TerminalInfo): Promise<void> {

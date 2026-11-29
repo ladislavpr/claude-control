@@ -6,15 +6,7 @@ import { promisify } from "util";
 import { isValidKeystroke, isValidScreenIndex, isWebUrl } from "@/lib/action-validation";
 import { CHROMIUM_BROWSERS } from "@/lib/close-tabs";
 import { BROWSER_OPTIONS, EDITOR_OPTIONS, GIT_GUI_OPTIONS, loadConfig } from "@/lib/config";
-import {
-  buildProcessTree,
-  detectAllTmuxPanes,
-  detectTerminal,
-  focusSession,
-  raiseSession,
-  sendKeystroke,
-  sendText,
-} from "@/lib/terminal";
+import { resolveTerminal, focusSession, raiseSession, sendKeystroke, sendText } from "@/lib/terminal";
 import { escapeForAppleScript } from "@/lib/terminal/adapters/shared";
 import { isClaudeProcess } from "@/lib/process-utils";
 
@@ -133,18 +125,20 @@ export async function POST(request: Request) {
         if (!pid) {
           return NextResponse.json({ error: "Missing pid for focus action" }, { status: 400 });
         }
-        const [tree, panes] = await Promise.all([buildProcessTree(), detectAllTmuxPanes()]);
-        const info = await detectTerminal(pid, tree, panes);
+        const info = await resolveTerminal(pid);
         await focusSession(info);
         break;
       }
       case "raise": {
-        if (typeof pid !== "number" || pid <= 0) {
+        if (!Number.isInteger(pid) || pid! <= 0) {
           return NextResponse.json({ error: "Missing pid for raise action" }, { status: 400 });
         }
-        const [tree, panes] = await Promise.all([buildProcessTree(), detectAllTmuxPanes()]);
-        const info = await detectTerminal(pid, tree, panes);
-        return NextResponse.json({ ok: true, raised: await raiseSession(info) });
+        // A raise can switch the pid's tmux pane: only for Claude sessions, like send-message.
+        if (!(await isClaudeProcess(pid!))) {
+          return NextResponse.json({ error: "PID is not a claude process" }, { status: 403 });
+        }
+        await raiseSession(await resolveTerminal(pid!));
+        break;
       }
       case "editor": {
         const config = await loadConfig();
@@ -191,8 +185,7 @@ export async function POST(request: Request) {
         if (!(await isClaudeProcess(pid))) {
           return NextResponse.json({ error: "PID is not a claude process" }, { status: 403 });
         }
-        const [tree, panes] = await Promise.all([buildProcessTree(), detectAllTmuxPanes()]);
-        const info = await detectTerminal(pid, tree, panes);
+        const info = await resolveTerminal(pid);
         if (normalizedAction === "send-message") {
           await sendText(info, message!);
         } else {
