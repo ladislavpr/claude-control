@@ -9,9 +9,11 @@ interface TaskSummaryViewProps {
   onSave?: (updates: { title?: string; description?: string }) => void;
   onCancel?: () => void;
   onStartEdit?: () => void;
+  /** Whether the card is selected. Clicks on an unselected card's summary go to the card. */
+  selected?: boolean;
 }
 
-export function TaskSummaryView({ task, editing, onSave, onCancel, onStartEdit }: TaskSummaryViewProps) {
+export function TaskSummaryView({ task, editing, onSave, onCancel, onStartEdit, selected }: TaskSummaryViewProps) {
   const [expanded, setExpanded] = useState(false);
   const [title, setTitle] = useState(task.title);
   const [description, setDescription] = useState(task.description ?? "");
@@ -109,7 +111,8 @@ export function TaskSummaryView({ task, editing, onSave, onCancel, onStartEdit }
   return (
     <div
       onClick={(e) => {
-        if (task.description) {
+        // The first click selects the card; once it is selected, a click expands the description.
+        if (task.description && selected) {
           e.preventDefault();
           e.stopPropagation();
           setExpanded(!expanded);
