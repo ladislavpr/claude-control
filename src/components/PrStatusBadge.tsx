@@ -69,7 +69,7 @@ export function PrStatusBadge({ pr, label }: { pr: PrStatus; label?: string }) {
       <button
         type="button"
         onClick={open}
-        className={`has-tooltip inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[10px] cursor-pointer hover:brightness-150 transition ${borderColors.purple}`}
+        className={`has-tooltip inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[10px] cursor-pointer hover:ring-1 hover:ring-white/20 transition ${borderColors.purple}`}
         data-tip={tip("PR merged")}
       >
         {labelEl}
@@ -90,7 +90,7 @@ export function PrStatusBadge({ pr, label }: { pr: PrStatus; label?: string }) {
       <button
         type="button"
         onClick={open}
-        className={`has-tooltip inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[10px] cursor-pointer hover:brightness-150 transition ${borderColors.red}`}
+        className={`has-tooltip inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[10px] cursor-pointer hover:ring-1 hover:ring-white/20 transition ${borderColors.red}`}
         data-tip={tip("PR closed")}
       >
         {labelEl}
@@ -202,7 +202,7 @@ export function PrStatusBadge({ pr, label }: { pr: PrStatus; label?: string }) {
     <button
       type="button"
       onClick={open}
-      className={`has-tooltip inline-flex items-center gap-1.5 px-2 py-1 rounded-md border text-[10px] cursor-pointer hover:brightness-150 transition ${borderColors[color] || borderColors.zinc}`}
+      className={`has-tooltip inline-flex items-center gap-1.5 px-2 py-1 rounded-md border text-[10px] cursor-pointer hover:ring-1 hover:ring-white/20 transition ${borderColors[color] || borderColors.zinc}`}
       data-tip={tip(checksTooltip(pr))}
     >
       {labelEl}
