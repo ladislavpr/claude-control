@@ -38,8 +38,16 @@ export async function getRepoRoot(dir: string): Promise<string | null> {
     if (parent === existing) return null;
     existing = parent;
   }
-  if (!repoRootCache.has(existing)) {
-    repoRootCache.set(existing, (await gitCommand(["rev-parse", "--show-toplevel"], existing)) || null);
+  if (repoRootCache.has(existing)) return repoRootCache.get(existing) ?? null;
+  try {
+    const { stdout } = await execFileAsync("git", ["rev-parse", "--show-toplevel"], {
+      cwd: existing,
+      timeout: GIT_TIMEOUT_MS,
+    });
+    repoRootCache.set(existing, stdout.trim() || null);
+  } catch (error) {
+    // Remember "not a git repository" (exit 128), but not a timeout or a missing git: ask again.
+    if ((error as { code?: unknown }).code === 128) repoRootCache.set(existing, null);
   }
   return repoRootCache.get(existing) ?? null;
 }
@@ -95,6 +103,17 @@ export async function getPrUrl(cwd: string, branch: string): Promise<string | nu
   const cached = prUrlCache.get(cacheKey);
   if (cached) return cached.url;
 
+  // Overlapping polls (and sessions in the same repo) share one `gh` call per branch.
+  const running = prUrlInflight.get(cacheKey);
+  if (running) return running;
+  const lookup = lookUpPrUrl(cwd, branch, cacheKey).finally(() => prUrlInflight.delete(cacheKey));
+  prUrlInflight.set(cacheKey, lookup);
+  return lookup;
+}
+
+const prUrlInflight = new Map<string, Promise<string | null>>();
+
+async function lookUpPrUrl(cwd: string, branch: string, cacheKey: string): Promise<string | null> {
   try {
     // Use `gh pr list --head` instead of `gh pr view` because the latter
     // interprets numeric branch names (e.g. "36") as PR numbers.

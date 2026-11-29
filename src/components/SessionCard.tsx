@@ -58,7 +58,7 @@ export function SessionCard({
   selected,
   shortcutNumber,
   actionFeedback,
-  prStatuses = [],
+  prs = [],
   isStale,
   onSelect,
   actedOn,
@@ -76,8 +76,8 @@ export function SessionCard({
   selected?: boolean;
   shortcutNumber?: number;
   actionFeedback?: { label: string; color: string } | null;
-  /** Statuses of the session's PRs that are known yet, in the order of session.prUrls. */
-  prStatuses?: PrStatus[];
+  /** The session's PRs whose status is known yet, in the order of session.prUrls. */
+  prs?: { url: string; status: PrStatus }[];
   isStale?: boolean;
   onSelect?: () => void;
   actedOn?: { action: "approve" | "reject"; at: number };
@@ -221,11 +221,11 @@ export function SessionCard({
           </div>
 
           {/* Git info + PR status */}
-          {(session.git || prStatuses.length > 0) && (
+          {(session.git || prs.length > 0) && (
             <div className="mb-3 flex items-center gap-2 flex-wrap">
               {session.git && <GitSummary git={session.git} />}
-              {prStatuses.map((pr) => (
-                <PrStatusBadge key={pr.url} pr={pr} label={prLabel(pr.url)} />
+              {prs.map(({ url, status }) => (
+                <PrStatusBadge key={url} pr={status} label={prLabel(url)} />
               ))}
             </div>
           )}

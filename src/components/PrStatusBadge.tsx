@@ -37,10 +37,10 @@ function overallColor(pr: PrStatus): string {
   return "zinc";
 }
 
-/** "repo#123" for a GitHub pull request URL. */
+/** "repo#123" for a GitHub pull request URL ("#123" for another host). */
 export function prLabel(url: string): string {
   const m = url.match(/github\.com\/[^/]+\/([^/]+)\/pull\/(\d+)/);
-  return m ? `${m[1]}#${m[2]}` : url;
+  return m ? `${m[1]}#${m[2]}` : `#${url.match(/\/pull\/(\d+)/)?.[1] ?? "?"}`;
 }
 
 /** `label` names the PR (see prLabel), for a session with PRs in several repos. */

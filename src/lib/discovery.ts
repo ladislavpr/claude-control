@@ -6,7 +6,8 @@ import { getGitDiff, getGitSummary, getMainWorktreePath } from "./git-info";
 import { repoNameFromPath, workingDirToProjectDir } from "./paths";
 import { getAllProcessInfos, ProcessInfo } from "./process-utils";
 import { loadSessionMeta } from "./session-meta";
-import { pruneSessionWork, readSessionWork, resolveSessionWork } from "./session-work";
+import { resolveSessionPrs } from "./session-prs";
+import { pruneSessionWork, readSessionWork } from "./session-work";
 import { type RegistryEntry, readSessionRegistry, sessionPids } from "./session-registry";
 import {
   extractAiTitle,
@@ -100,12 +101,15 @@ async function buildSession(
   let lastActivity = new Date().toISOString();
   let taskSummary: ClaudeSession["taskSummary"] = null;
 
-  const [jsonlResult, git, mainWorktreePath] = await Promise.all([
+  // PRs and repos come from what the session did (its transcript), not only from the branch that
+  // happens to be checked out in the directory it was started in.
+  const [jsonlResult, git, mainWorktreePath, work] = await Promise.all([
     jsonlPath
       ? Promise.all([readJsonlTail(jsonlPath), readJsonlHead(jsonlPath), getJsonlMtime(jsonlPath)])
       : Promise.resolve(null),
     getGitSummary(info.workingDirectory),
     getMainWorktreePath(info.workingDirectory),
+    jsonlPath ? readSessionWork(jsonlPath, info.workingDirectory).catch(() => null) : null,
   ]);
 
   if (jsonlResult) {
@@ -125,10 +129,7 @@ async function buildSession(
   }
 
   const resolvedBranch = git?.branch ?? branch;
-  // PRs and repos come from what the session did (its transcript), not only from the branch that
-  // happens to be checked out in the directory it was started in.
-  const work = jsonlPath ? await readSessionWork(jsonlPath, info.workingDirectory).catch(() => null) : null;
-  const { prUrls, otherRepos } = await resolveSessionWork(work, info.workingDirectory, resolvedBranch ?? null);
+  const { prUrls, otherRepos } = await resolveSessionPrs(work, info.workingDirectory, resolvedBranch ?? null);
 
   const isWorktree = mainWorktreePath !== null && mainWorktreePath !== info.workingDirectory;
   const parentRepo = isWorktree ? mainWorktreePath : null;
