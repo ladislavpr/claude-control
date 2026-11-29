@@ -8,7 +8,7 @@ export const RAISE_DELAY_MS = 200;
 /**
  * While the dashboard has focus, bring the selected session's terminal window right behind it.
  * The terminal app is not activated, so the keyboard stays in the dashboard. Terminals that
- * cannot raise a window without activation (only iTerm2 and Terminal.app can) are left alone.
+ * cannot raise a window above other apps without activation (all but iTerm2) are left alone.
  */
 export function useRaiseSelectedSession(pid: number | null | undefined) {
   useEffect(() => {

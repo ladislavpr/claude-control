@@ -657,18 +657,16 @@ describe("raiseSession", () => {
     return call![1][1] as string;
   }
 
-  it.each([
-    ["iterm", "if tty of aSession is"],
-    ["terminal-app", "if tty of aTab is"],
-  ] as const)("raises the %s window without activating the app", async (app, ttyCheck) => {
+  it("raises the iTerm window without activating iTerm", async () => {
     const execMock = mockExec("true\n");
     const { raiseSession } = await import("./adapters");
 
-    expect(await raiseSession({ ...baseInfo, app })).toBe(true);
+    expect(await raiseSession({ ...baseInfo, app: "iterm" })).toBe(true);
 
     const script = osascriptOf(execMock);
-    expect(script).toContain(`${ttyCheck} "/dev/ttys007" then`);
+    expect(script).toContain('if tty of aSession is "/dev/ttys007" then');
     expect(script).toContain("if miniaturized of aWindow or not (visible of aWindow) then return false");
+    expect(script).toContain("select aWindow");
     expect(script).not.toContain("activate");
   });
 
@@ -679,22 +677,16 @@ describe("raiseSession", () => {
     expect(await raiseSession({ ...baseInfo, app: "iterm" })).toBe(false);
   });
 
-  it("skips Terminal.app windows whose tabs cannot be read (a window that is closing)", async () => {
-    const execMock = mockExec("true\n");
-    const { raiseSession } = await import("./adapters");
-
-    await raiseSession({ ...baseInfo, app: "terminal-app" });
-
-    expect(osascriptOf(execMock)).toMatch(/try\s+set windowTabs to tabs of aWindow\s+end try/);
-  });
-
-  it("does nothing for a terminal that cannot raise a window without activating, not even in tmux", async () => {
+  it.each([
+    "terminal-app",
+    "ghostty",
+  ] as const)("does nothing for %s, which cannot raise a window above other apps without activating, not even in tmux", async (app) => {
     const execMock = mockExec("");
     const { raiseSession } = await import("./adapters");
 
     const raised = await raiseSession({
       ...baseInfo,
-      app: "ghostty",
+      app,
       inTmux: true,
       tmux: {
         paneId: "%5",

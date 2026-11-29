@@ -40,7 +40,9 @@ end tell`;
 
 /**
  * Like focusScript, but without `activate`: `select` reorders the window to the front of the
- * screen while iTerm stays in the background. Prints "true" when the session was raised.
+ * screen, right behind the active app, while iTerm stays in the background. Prints "true" when
+ * the session was raised. (`set index of aWindow` would only reorder iTerm's own windows; it
+ * does not bring the window above another app's.)
  */
 export function raiseScript(ttyPath: string): string {
   const safeTty = escapeForAppleScript(ttyPath);

@@ -246,6 +246,10 @@ function createWindow() {
     titleBarStyle: "hiddenInset",
     trafficLightPosition: { x: 16, y: 16 },
     backgroundColor: "#050508",
+    // Raising a session's iTerm window (useRaiseSelectedSession) makes that window key inside
+    // iTerm, and macOS then treats the next click here as one that only activates the window.
+    // Let that click through, or every other click on a session card would be lost.
+    acceptFirstMouse: true,
     icon: path.join(__dirname, "..", "public", "icon.png"),
     webPreferences: {
       nodeIntegration: false,
