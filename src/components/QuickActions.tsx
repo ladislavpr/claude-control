@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useSettings } from "@/hooks/useSettings";
+import { openUrl } from "@/lib/actions";
 
 const iconBtnClass =
   "flex items-center justify-center h-8 rounded-lg bg-white/4 hover:bg-white/10 border border-white/7 hover:border-white/15 text-zinc-500 hover:text-zinc-200 transition-all duration-150";
@@ -141,20 +142,10 @@ export function QuickActions({
     setTimeout(() => setPrSending(false), 2000);
   };
 
-  const openPrUrl = async (e: React.MouseEvent) => {
+  const openPrUrl = (e: React.MouseEvent) => {
     e.preventDefault();
     e.stopPropagation();
-    if (!prUrl) return;
-    try {
-      await fetch("/api/actions/open", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "open-url", url: prUrl }),
-      });
-    } catch {
-      // Fallback
-      window.open(prUrl, "_blank");
-    }
+    if (prUrl) openUrl(prUrl);
   };
 
   const showPRButton = pid && (status === "idle" || status === "waiting");

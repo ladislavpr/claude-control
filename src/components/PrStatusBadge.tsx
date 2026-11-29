@@ -1,5 +1,6 @@
 "use client";
 
+import { openUrl } from "@/lib/actions";
 import { PrStatus } from "@/lib/types";
 
 function checksTooltip(pr: PrStatus): string {
@@ -47,6 +48,11 @@ export function prLabel(url: string): string {
 export function PrStatusBadge({ pr, label }: { pr: PrStatus; label?: string }) {
   const tip = (text: string) => (label ? `${label} · ${text}` : text);
   const labelEl = label && <span className="font-mono text-zinc-400">{label}</span>;
+  // Opens the PR; the click must not also (de)select the card around the badge.
+  const open = (e: React.MouseEvent) => {
+    e.stopPropagation();
+    openUrl(pr.url);
+  };
   const color = overallColor(pr);
 
   const borderColors: Record<string, string> = {
@@ -60,8 +66,10 @@ export function PrStatusBadge({ pr, label }: { pr: PrStatus; label?: string }) {
   // Merged or closed — show a simple badge
   if (pr.state === "MERGED") {
     return (
-      <div
-        className={`has-tooltip inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[10px] ${borderColors.purple}`}
+      <button
+        type="button"
+        onClick={open}
+        className={`has-tooltip inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[10px] cursor-pointer hover:brightness-150 transition ${borderColors.purple}`}
         data-tip={tip("PR merged")}
       >
         {labelEl}
@@ -73,14 +81,16 @@ export function PrStatusBadge({ pr, label }: { pr: PrStatus; label?: string }) {
           />
         </svg>
         <span className="font-medium text-violet-400">Merged</span>
-      </div>
+      </button>
     );
   }
 
   if (pr.state === "CLOSED") {
     return (
-      <div
-        className={`has-tooltip inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[10px] ${borderColors.red}`}
+      <button
+        type="button"
+        onClick={open}
+        className={`has-tooltip inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[10px] cursor-pointer hover:brightness-150 transition ${borderColors.red}`}
         data-tip={tip("PR closed")}
       >
         {labelEl}
@@ -88,7 +98,7 @@ export function PrStatusBadge({ pr, label }: { pr: PrStatus; label?: string }) {
           <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
         </svg>
         <span className="font-medium text-red-400">Closed</span>
-      </div>
+      </button>
     );
   }
 
@@ -189,8 +199,10 @@ export function PrStatusBadge({ pr, label }: { pr: PrStatus; label?: string }) {
   if (items.length === 0 && !label) return null;
 
   return (
-    <div
-      className={`has-tooltip inline-flex items-center gap-1.5 px-2 py-1 rounded-md border text-[10px] ${borderColors[color] || borderColors.zinc}`}
+    <button
+      type="button"
+      onClick={open}
+      className={`has-tooltip inline-flex items-center gap-1.5 px-2 py-1 rounded-md border text-[10px] cursor-pointer hover:brightness-150 transition ${borderColors[color] || borderColors.zinc}`}
       data-tip={tip(checksTooltip(pr))}
     >
       {labelEl}
@@ -200,6 +212,6 @@ export function PrStatusBadge({ pr, label }: { pr: PrStatus; label?: string }) {
           {item}
         </span>
       ))}
-    </div>
+    </button>
   );
 }

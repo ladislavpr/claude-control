@@ -212,7 +212,7 @@ export function SessionGrid({
           return status ? [{ url, status }] : [];
         })}
         isStale={stale}
-        onSelect={() => onSelectIndex?.(isSelected ? null : idx)}
+        onSelect={() => onSelectIndex?.(idx)}
         actedOn={actedSessions?.[session.id]}
         onApproveReject={onApproveReject ? (action) => onApproveReject(session.id, action) : undefined}
         editing={editingSessionId === session.id}
@@ -236,7 +236,7 @@ export function SessionGrid({
         shortcutNumber={idx < 9 ? idx + 1 : undefined}
         prStatus={session.prUrl ? (prStatuses?.[session.prUrl] ?? undefined) : undefined}
         isStale={stale}
-        onSelect={() => onSelectIndex?.(isSelected ? null : idx)}
+        onSelect={() => onSelectIndex?.(idx)}
         displayStatus={displayStatus}
         onApproveReject={
           session.pid

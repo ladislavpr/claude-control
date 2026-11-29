@@ -41,6 +41,7 @@ export function SessionRow({
 
   return (
     <div
+      data-session-card
       onClick={onSelect}
       className={`group flex items-center gap-3 px-3 py-2.5 rounded-lg cursor-pointer transition-all duration-100 ${
         selected

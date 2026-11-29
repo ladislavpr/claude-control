@@ -19,3 +19,12 @@ export async function sendKeystrokeAction(pid: number, keystroke: string) {
   if (!response.ok) throw new Error(`Keystroke failed: ${response.status}`);
   refreshAfterAction();
 }
+
+/** Open a URL in the configured browser (reusing its tab when open); window.open if that fails. */
+export function openUrl(url: string): void {
+  fetch("/api/actions/open", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "open-url", url }),
+  }).catch(() => window.open(url, "_blank"));
+}

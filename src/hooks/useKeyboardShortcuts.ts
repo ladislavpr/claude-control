@@ -1,10 +1,13 @@
 "use client";
 
 import { useCallback, useEffect, useMemo, useState } from "react";
-import { sendKeystrokeAction } from "@/lib/actions";
+import { openUrl, sendKeystrokeAction } from "@/lib/actions";
 import { flattenGroupedSessions } from "@/lib/group-sessions";
 import { ClaudeSession, ViewMode } from "@/lib/types";
 import { useSettings } from "./useSettings";
+
+/** Marks a session card or list row: clicks inside it never deselect (see the click handler). */
+const SESSION_CARD_ATTR = "data-session-card";
 
 interface UseKeyboardShortcutsOptions {
   sessions: ClaudeSession[];
@@ -88,6 +91,21 @@ export function useKeyboardShortcuts({
     } catch (err) {
       console.error("Keystroke failed:", err);
     }
+  }, []);
+
+  // A click outside the sessions deselects. Clicks on controls (buttons, links, fields) and in
+  // dialogs keep the selection: they act on it, or on something unrelated. So does a click whose
+  // element React already removed: it can no longer tell where it was.
+  useEffect(() => {
+    function handleClick(e: MouseEvent) {
+      const target = e.target instanceof Element ? e.target : null;
+      if (!target?.isConnected) return;
+      if (target.closest(`[${SESSION_CARD_ATTR}], button, a, input, textarea, select, label, [data-keep-selection]`))
+        return;
+      setSelectedId(null);
+    }
+    window.addEventListener("click", handleClick);
+    return () => window.removeEventListener("click", handleClick);
   }, []);
 
   useEffect(() => {
@@ -245,11 +263,7 @@ export function useKeyboardShortcuts({
           if (selectedSession.prUrl) {
             e.preventDefault();
             flash("PR");
-            fetch("/api/actions/open", {
-              method: "POST",
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ action: "open-url", url: selectedSession.prUrl }),
-            }).catch(() => window.open(selectedSession.prUrl!, "_blank"));
+            openUrl(selectedSession.prUrl);
           }
           break;
       }
