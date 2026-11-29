@@ -184,14 +184,18 @@ body {
   position: absolute;
   bottom: calc(100% + 6px);
   left: 50%;
-  transform: translateX(-50%) scale(0.95);
+  transform: translateX(calc(-50% + var(--tip-shift, 0px))) scale(0.95);
   padding: 3px 8px;
   border-radius: 6px;
   background: #27272a;
   border: 1px solid rgba(255, 255, 255, 0.08);
   color: #a1a1aa;
   font-size: 11px;
-  white-space: nowrap;
+  /* One line up to the max width, then wrap; TooltipEdgeGuard sets --tip-shift near the window edges. */
+  width: max-content;
+  max-width: min(360px, calc(100vw - 16px));
+  white-space: normal;
+  overflow-wrap: anywhere;
   pointer-events: none;
   opacity: 0;
   transition:
@@ -201,7 +205,7 @@ body {
 }
 .has-tooltip:hover::after {
   opacity: 1;
-  transform: translateX(-50%) scale(1);
+  transform: translateX(calc(-50% + var(--tip-shift, 0px))) scale(1);
 }
 
 /* Gradient text */
