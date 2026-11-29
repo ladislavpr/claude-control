@@ -5,7 +5,7 @@ import { useSettings } from "@/hooks/useSettings";
 import { ClaudeSession, PrStatus, SessionStatus, SummaryResult } from "@/lib/types";
 import { GitSummary } from "./GitSummary";
 import { OutputPreview } from "./OutputPreview";
-import { PrStatusBadge } from "./PrStatusBadge";
+import { PrStatusBadge, prLabel } from "./PrStatusBadge";
 import { QuickActions } from "./QuickActions";
 import { QuickReply } from "./QuickReply";
 import { SessionSummaryView } from "./SessionSummaryView";
@@ -58,7 +58,7 @@ export function SessionCard({
   selected,
   shortcutNumber,
   actionFeedback,
-  prStatus,
+  prStatuses = [],
   isStale,
   onSelect,
   actedOn,
@@ -76,7 +76,8 @@ export function SessionCard({
   selected?: boolean;
   shortcutNumber?: number;
   actionFeedback?: { label: string; color: string } | null;
-  prStatus?: PrStatus | null;
+  /** Statuses of the session's PRs that are known yet, in the order of session.prUrls. */
+  prStatuses?: PrStatus[];
   isStale?: boolean;
   onSelect?: () => void;
   actedOn?: { action: "approve" | "reject"; at: number };
@@ -220,10 +221,29 @@ export function SessionCard({
           </div>
 
           {/* Git info + PR status */}
-          {(session.git || prStatus) && (
+          {(session.git || prStatuses.length > 0) && (
             <div className="mb-3 flex items-center gap-2 flex-wrap">
               {session.git && <GitSummary git={session.git} />}
-              {prStatus && <PrStatusBadge pr={prStatus} />}
+              {prStatuses.map((pr) => (
+                <PrStatusBadge key={pr.url} pr={pr} label={prLabel(pr.url)} />
+              ))}
+            </div>
+          )}
+
+          {/* Other repos the session changed (its PRs may be there, not in this card's repo) */}
+          {session.otherRepos.length > 0 && (
+            <div className="mb-3 flex items-center gap-1.5 flex-wrap text-[10px] font-(family-name:--font-geist-mono)">
+              <span className="text-zinc-600">also in</span>
+              {session.otherRepos.map((repo) => (
+                <span
+                  key={repo.path}
+                  className="has-tooltip px-1.5 py-0.5 rounded-sm bg-white/4 border border-white/6 text-zinc-400"
+                  data-tip={repo.path}
+                >
+                  {repo.name}
+                  {repo.branch && <span className="text-zinc-600"> · {repo.branch}</span>}
+                </span>
+              ))}
             </div>
           )}
 

@@ -37,7 +37,16 @@ function overallColor(pr: PrStatus): string {
   return "zinc";
 }
 
-export function PrStatusBadge({ pr }: { pr: PrStatus }) {
+/** "repo#123" for a GitHub pull request URL. */
+export function prLabel(url: string): string {
+  const m = url.match(/github\.com\/[^/]+\/([^/]+)\/pull\/(\d+)/);
+  return m ? `${m[1]}#${m[2]}` : url;
+}
+
+/** `label` names the PR (see prLabel), for a session with PRs in several repos. */
+export function PrStatusBadge({ pr, label }: { pr: PrStatus; label?: string }) {
+  const tip = (text: string) => (label ? `${label} · ${text}` : text);
+  const labelEl = label && <span className="font-mono text-zinc-400">{label}</span>;
   const color = overallColor(pr);
 
   const borderColors: Record<string, string> = {
@@ -53,8 +62,9 @@ export function PrStatusBadge({ pr }: { pr: PrStatus }) {
     return (
       <div
         className={`has-tooltip inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[10px] ${borderColors.purple}`}
-        data-tip="PR merged"
+        data-tip={tip("PR merged")}
       >
+        {labelEl}
         <svg className="w-3 h-3 text-violet-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
           <path
             strokeLinecap="round"
@@ -71,8 +81,9 @@ export function PrStatusBadge({ pr }: { pr: PrStatus }) {
     return (
       <div
         className={`has-tooltip inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[10px] ${borderColors.red}`}
-        data-tip="PR closed"
+        data-tip={tip("PR closed")}
       >
+        {labelEl}
         <svg className="w-3 h-3 text-red-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
           <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
         </svg>
@@ -175,13 +186,14 @@ export function PrStatusBadge({ pr }: { pr: PrStatus }) {
     );
   }
 
-  if (items.length === 0) return null;
+  if (items.length === 0 && !label) return null;
 
   return (
     <div
       className={`has-tooltip inline-flex items-center gap-1.5 px-2 py-1 rounded-md border text-[10px] ${borderColors[color] || borderColors.zinc}`}
-      data-tip={checksTooltip(pr)}
+      data-tip={tip(checksTooltip(pr))}
     >
+      {labelEl}
       {items.map((item, i) => (
         <span key={i} className="flex items-center gap-1.5">
           {i > 0 && <span className="w-px h-3 bg-white/8" />}

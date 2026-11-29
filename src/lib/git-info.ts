@@ -1,4 +1,6 @@
 import { execFile } from "child_process";
+import { stat } from "fs/promises";
+import { dirname } from "path";
 import { promisify } from "util";
 import { GIT_TIMEOUT_MS } from "./constants";
 import { GitSummary } from "./types";
@@ -20,6 +22,26 @@ async function gitCommand(args: string[], cwd: string): Promise<string> {
 export async function getGitBranch(cwd: string): Promise<string | null> {
   const branch = await gitCommand(["rev-parse", "--abbrev-ref", "HEAD"], cwd);
   return branch || null;
+}
+
+const repoRootCache = new Map<string, string | null>();
+
+/**
+ * The root of the git repo (or worktree) containing a directory, or null. The directory may no
+ * longer exist (a session can delete what it created): the nearest existing parent is asked.
+ * Cached: a directory does not move between repos.
+ */
+export async function getRepoRoot(dir: string): Promise<string | null> {
+  let existing = dir;
+  while (!(await stat(existing).catch(() => null))?.isDirectory()) {
+    const parent = dirname(existing);
+    if (parent === existing) return null;
+    existing = parent;
+  }
+  if (!repoRootCache.has(existing)) {
+    repoRootCache.set(existing, (await gitCommand(["rev-parse", "--show-toplevel"], existing)) || null);
+  }
+  return repoRootCache.get(existing) ?? null;
 }
 
 export async function getGitSummary(cwd: string): Promise<GitSummary | null> {

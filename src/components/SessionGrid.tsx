@@ -207,7 +207,7 @@ export function SessionGrid({
         selected={isSelected}
         shortcutNumber={idx < 9 ? idx + 1 : undefined}
         actionFeedback={isSelected ? actionFeedback : undefined}
-        prStatus={session.prUrl ? (prStatuses?.[session.prUrl] ?? undefined) : undefined}
+        prStatuses={session.prUrls.flatMap((url) => prStatuses?.[url] ?? [])}
         isStale={stale}
         onSelect={() => onSelectIndex?.(isSelected ? null : idx)}
         actedOn={actedSessions?.[session.id]}

@@ -28,9 +28,22 @@ export interface ClaudeSession {
   taskSummary: TaskSummary | null;
   hasPendingToolUse: boolean;
   jsonlPath: string | null;
+  /** The session's first pull request (prUrls[0]): the one keyboard shortcuts and actions open. */
   prUrl: string | null;
+  /** Pull requests of the session's work, most relevant first (see resolveSessionWork). */
+  prUrls: string[];
+  /** Repos the session changed besides the one of its working directory. */
+  otherRepos: RepoRef[];
   orphaned: boolean;
   tmuxSession: string | null;
+}
+
+/** A repo a session works in. */
+export interface RepoRef {
+  /** The repo's (or worktree's) root directory. */
+  path: string;
+  name: string;
+  branch: string | null;
 }
 
 export interface GitSummary {

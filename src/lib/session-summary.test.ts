@@ -42,6 +42,8 @@ function makeSession(overrides: Partial<ClaudeSession> = {}): ClaudeSession {
     taskSummary: { title: "Fix the login", description: null, source: "claude", ticketId: null, ticketUrl: null },
     jsonlPath: null,
     prUrl: null,
+    prUrls: [],
+    otherRepos: [],
     orphaned: false,
     tmuxSession: null,
     ...overrides,
