@@ -190,7 +190,15 @@ body {
   background: #27272a;
   border: 1px solid rgba(255, 255, 255, 0.08);
   color: #a1a1aa;
+  /* Set every text property: a pseudo-element inherits the rest from its anchor (mono, uppercase, bold…). */
+  font-family: var(--font-geist-sans), system-ui, sans-serif;
   font-size: 11px;
+  font-weight: 400;
+  font-style: normal;
+  line-height: 1.4;
+  letter-spacing: normal;
+  text-transform: none;
+  text-align: left;
   /* One line up to the max width, then wrap; TooltipEdgeGuard sets --tip-shift near the window edges. */
   width: max-content;
   max-width: min(360px, calc(100vw - 16px));
