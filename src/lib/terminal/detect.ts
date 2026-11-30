@@ -348,6 +348,9 @@ export function isOrphaned(
   // Check for known terminal
   const result = findTerminalInTree(pid, processTree);
   if (result.app !== "unknown") return false;
+  // Inside an app (VS Code's Claude Code extension, an IDE's terminal): the app owns it. An
+  // orphan's parent is gone, and it is reparented to launchd.
+  if (findHostApp(pid, processTree)) return false;
 
   // Check for non-GUI ancestors (SSH, etc.) — these aren't orphaned, just remote
   let currentPid = pid;

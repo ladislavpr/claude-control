@@ -221,6 +221,21 @@ describe("isOrphaned", () => {
     expect(isOrphaned(100, tree, false)).toBe(false);
   });
 
+  it("returns false for a session inside an app, such as VS Code's Claude Code extension", () => {
+    const tree = new Map<number, ProcessTreeEntry>([
+      [100, { ppid: 200, cpuPercent: 5, comm: "claude" }],
+      [
+        200,
+        {
+          ppid: 1,
+          cpuPercent: 0,
+          comm: "/Applications/Visual Studio Code.app/Contents/Frameworks/Code Helper (Plugin).app/Contents/MacOS/Code Helper (Plugin)",
+        },
+      ],
+    ]);
+    expect(isOrphaned(100, tree, false)).toBe(false);
+  });
+
   it("returns true when ancestor chain ends at launchd (PID 1) with no terminal", () => {
     const tree = new Map<number, ProcessTreeEntry>([
       [100, { ppid: 200, cpuPercent: 5, comm: "claude" }],
