@@ -22,11 +22,13 @@ const pr = (overrides: Partial<PrStatus> = {}): PrStatus => ({
   url: "https://github.com/acme/a/pull/1",
   state: "OPEN",
   checks: "passing",
-  reviewDecision: "REVIEW_REQUIRED",
+  reviewDecision: "APPROVED",
   mergeable: "MERGEABLE",
   mergeStateStatus: "CLEAN",
   unresolvedThreads: 0,
   commentCount: 0,
+  headOid: "abc123",
+  autoMerge: false,
   ...overrides,
 });
 const items = (...statuses: PrStatus[]) =>
@@ -99,23 +101,40 @@ describe("prFixItems", () => {
 });
 
 describe("isReadyToMerge", () => {
-  it("is true for an open PR GitHub reports mergeable with every requirement met", () => {
+  it("is true for an open PR without merge blockers, failing checks or open review", () => {
     expect(isReadyToMerge(pr())).toBe(true);
     expect(isReadyToMerge(pr({ mergeStateStatus: "HAS_HOOKS" }))).toBe(true);
+    // A repo without required reviews or CI.
+    expect(isReadyToMerge(pr({ reviewDecision: null, checks: "none" }))).toBe(true);
   });
 
   it("is false while anything blocks, is pending or optional checks fail, and for a closed PR", () => {
-    for (const mergeStateStatus of ["BLOCKED", "BEHIND", "DIRTY", "UNSTABLE", "UNKNOWN"] as const) {
+    for (const mergeStateStatus of ["BLOCKED", "BEHIND", "DIRTY", "DRAFT", "UNSTABLE", "UNKNOWN"] as const) {
       expect(isReadyToMerge(pr({ mergeStateStatus }))).toBe(false);
     }
     expect(isReadyToMerge(pr({ state: "MERGED" }))).toBe(false);
   });
+
+  it("is false when GitHub says CLEAN but the PR still needs work (a branch without protection)", () => {
+    expect(isReadyToMerge(pr({ checks: "failing" }))).toBe(false);
+    expect(isReadyToMerge(pr({ checks: "pending" }))).toBe(false);
+    expect(isReadyToMerge(pr({ reviewDecision: "CHANGES_REQUESTED" }))).toBe(false);
+    expect(isReadyToMerge(pr({ reviewDecision: "REVIEW_REQUIRED" }))).toBe(false);
+    expect(isReadyToMerge(pr({ unresolvedThreads: 1 }))).toBe(false);
+  });
+
+  it("is false once auto-merge is set: GitHub merges it on its own", () => {
+    expect(isReadyToMerge(pr({ autoMerge: true }))).toBe(false);
+  });
 });
 
 describe("mergePrPrompt", () => {
-  it("names the PR in one line", () => {
-    expect(mergePrPrompt("https://github.com/acme/a/pull/1")).toBe(
-      "Merge the pull request https://github.com/acme/a/pull/1: GitHub reports it ready to merge (checks pass, reviews done).",
+  it("ties the merge to the head commit that was seen, and forbids bypassing protection", () => {
+    expect(mergePrPrompt(pr())).toBe(
+      "Merge the pull request https://github.com/acme/a/pull/1 only if its head is still abc123 (gh pr merge --match-head-commit abc123): GitHub reported no merge blockers. Do not bypass branch protection (no --admin); if GitHub refuses, tell me why.",
+    );
+    expect(mergePrPrompt(pr({ headOid: null }))).toMatch(
+      /^Merge the pull request https:\/\/github.com\/acme\/a\/pull\/1: /,
     );
   });
 });

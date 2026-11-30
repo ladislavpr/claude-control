@@ -20,12 +20,20 @@ export async function sendKeystrokeAction(pid: number, keystroke: string) {
   refreshAfterAction();
 }
 
-/** Type a prompt into a Claude session via the API, then refresh. */
+/** Long enough to find the terminal and type (AppleScript can be slow), short enough to unstick a button. */
+const SEND_TIMEOUT_MS = 15_000;
+
+/**
+ * Type a suggested prompt into a Claude session via the API, then refresh. The prompt must be one
+ * line: in a terminal, a newline would submit the part before it as a prompt of its own.
+ */
 export async function sendMessageAction(pid: number, message: string) {
+  if (/[\r\n]/.test(message)) throw new Error("A suggested prompt must be a single line");
   const response = await fetch("/api/actions/open", {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ action: "send-message", pid, message }),
+    signal: AbortSignal.timeout(SEND_TIMEOUT_MS),
   });
   if (!response.ok) throw new Error(`Message failed: ${response.status}`);
   refreshAfterAction();

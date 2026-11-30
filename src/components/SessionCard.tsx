@@ -100,7 +100,7 @@ export function SessionCard({
   const [cleanupState, setCleanupState] = useState<"idle" | "confirm" | "cleaning" | "done">("idle");
   const { cleanupCloseTabs } = useSettings();
 
-  // Suggested next actions (commit, fix the PR) type a prompt: only while the session waits.
+  // Suggested next actions (commit, fix or merge a PR) type a prompt: only while the session is idle.
   const canSend = canTakePrompt(session.pid, displayStatus);
   const changesIn = (path: string) => session.uncommitted.find((c) => c.path === path);
   const ownRepoChanges = session.uncommitted.find((c) => !session.otherRepos.some((r) => r.path === c.path));
@@ -239,7 +239,7 @@ export function SessionCard({
                 <Fragment key={url}>
                   <PrStatusBadge pr={status} label={prLabel(url)} />
                   {isReadyToMerge(status) && (
-                    <MergePrButton url={url} label={prLabel(url)} pid={session.pid} canSend={canSend} />
+                    <MergePrButton status={status} label={prLabel(url)} pid={session.pid} canSend={canSend} />
                   )}
                 </Fragment>
               ))}

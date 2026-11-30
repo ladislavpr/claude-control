@@ -55,9 +55,11 @@ export function FixPrButton({
   const tip =
     state === "sent"
       ? "Fix prompt sent"
-      : chosen.length === 0
-        ? "Nothing checked: open the list to choose what to fix"
-        : `Ask the session: ${describe(chosen)}${canSend ? "" : " · available when the session is idle"}`;
+      : state === "failed"
+        ? "Fix prompt failed: see the console"
+        : chosen.length === 0
+          ? "Nothing checked: open the list to choose what to fix"
+          : `Ask the session: ${describe(chosen)}${canSend ? "" : " · available when the session is idle"}`;
 
   return (
     <>

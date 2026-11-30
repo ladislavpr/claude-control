@@ -104,10 +104,14 @@ export interface PrStatus {
   checks: PrChecks;
   reviewDecision: PrReviewDecision;
   mergeable: "MERGEABLE" | "CONFLICTING" | "UNKNOWN";
-  mergeStateStatus: "BEHIND" | "BLOCKED" | "CLEAN" | "DIRTY" | "HAS_HOOKS" | "UNKNOWN" | "UNSTABLE";
+  mergeStateStatus: "BEHIND" | "BLOCKED" | "CLEAN" | "DIRTY" | "DRAFT" | "HAS_HOOKS" | "UNKNOWN" | "UNSTABLE";
   checksDetail?: { total: number; passing: number; failing: number; pending: number };
   unresolvedThreads: number;
   commentCount: number;
+  /** The commit the PR's head pointed to when this status was read. */
+  headOid: string | null;
+  /** Auto-merge is enabled: GitHub merges the PR on its own once it can. */
+  autoMerge: boolean;
 }
 
 export interface SessionDetail extends ClaudeSession {

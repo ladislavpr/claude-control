@@ -59,7 +59,13 @@ async function fetchPrStatus(prUrl: string, cwd: string): Promise<PrStatus | nul
     const [ghResult, threadResult] = await Promise.all([
       execFileAsync(
         "gh",
-        ["pr", "view", prUrl, "--json", "url,state,statusCheckRollup,reviewDecision,mergeable,mergeStateStatus"],
+        [
+          "pr",
+          "view",
+          prUrl,
+          "--json",
+          "url,state,statusCheckRollup,reviewDecision,mergeable,mergeStateStatus,headRefOid,autoMergeRequest",
+        ],
         { cwd, timeout: 10000 },
       ),
       fetchReviewThreads(prUrl, cwd),
@@ -116,6 +122,8 @@ async function fetchPrStatus(prUrl: string, cwd: string): Promise<PrStatus | nul
       checksDetail: total > 0 ? { total, passing, failing, pending } : undefined,
       unresolvedThreads: threadResult.unresolvedThreads,
       commentCount: threadResult.commentCount,
+      headOid: data.headRefOid || null,
+      autoMerge: !!data.autoMergeRequest,
     };
   } catch {
     return null;

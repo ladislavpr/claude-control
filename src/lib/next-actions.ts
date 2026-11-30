@@ -93,17 +93,38 @@ export function prFixItems(prs: { url: string; label: string; status: PrStatus }
 }
 
 /**
- * Whether GitHub reports the PR ready to merge: open, and its merge state CLEAN (required checks
- * pass, required reviews done, no conflicts) or HAS_HOOKS (the same, with merge hooks). UNSTABLE
- * (optional checks failing) and anything blocked, behind, draft or unknown is not ready.
+ * Whether a PR looks ready to merge. GitHub's merge state CLEAN (or HAS_HOOKS, the same with merge
+ * hooks) only says nothing *required* blocks it: on a branch without protection that holds with
+ * failing checks or changes requested. So it also needs no failing or pending checks, no review
+ * asking for changes or still required, no unresolved threads, and no auto-merge already set.
+ * UNSTABLE (optional checks failing), blocked, behind, draft and unknown states are not ready.
  */
 export function isReadyToMerge(status: PrStatus): boolean {
-  return status.state === "OPEN" && (status.mergeStateStatus === "CLEAN" || status.mergeStateStatus === "HAS_HOOKS");
+  return (
+    status.state === "OPEN" &&
+    (status.mergeStateStatus === "CLEAN" || status.mergeStateStatus === "HAS_HOOKS") &&
+    status.checks !== "failing" &&
+    status.checks !== "pending" &&
+    status.reviewDecision !== "CHANGES_REQUESTED" &&
+    status.reviewDecision !== "REVIEW_REQUIRED" &&
+    status.unresolvedThreads === 0 &&
+    !status.autoMerge
+  );
 }
 
-/** Asks the session to merge a pull request GitHub reports ready. */
-export function mergePrPrompt(url: string): string {
-  return `Merge the pull request ${url}: GitHub reports it ready to merge (checks pass, reviews done).`;
+/**
+ * Asks the session to merge a pull request that looked ready. The status may be a minute old, so
+ * the merge is tied to the head commit that was seen (a later push makes it fail), and the session
+ * must not bypass branch protection when GitHub refuses.
+ */
+export function mergePrPrompt(status: Pick<PrStatus, "url" | "headOid">): string {
+  const head = status.headOid
+    ? ` only if its head is still ${status.headOid} (gh pr merge --match-head-commit ${status.headOid})`
+    : "";
+  return (
+    `Merge the pull request ${status.url}${head}: GitHub reported no merge blockers.` +
+    " Do not bypass branch protection (no --admin); if GitHub refuses, tell me why."
+  );
 }
 
 /** One prompt for the chosen fixes, grouped by pull request. */

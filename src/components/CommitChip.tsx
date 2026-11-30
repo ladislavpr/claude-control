@@ -29,7 +29,14 @@ export function CommitChip({
   children: ReactNode;
 }) {
   const { state, send } = usePromptSender(pid, canSend);
-  const tip = [tipPrefix, state === "sent" ? "Commit prompt sent" : changes && changesTip(changes, canSend)]
+  const tip = [
+    tipPrefix,
+    state === "sent"
+      ? "Commit prompt sent"
+      : state === "failed"
+        ? "Commit prompt failed: see the console"
+        : changes && changesTip(changes, canSend),
+  ]
     .filter(Boolean)
     .join(" · ");
 
