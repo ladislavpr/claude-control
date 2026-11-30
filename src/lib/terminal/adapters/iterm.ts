@@ -1,4 +1,4 @@
-import { APPLESCRIPT_FOCUS_DELAY_S } from "../../constants";
+import { APPLESCRIPT_FOCUS_DELAY_S, SUBMIT_DELAY_MS } from "../../constants";
 import type { TerminalInfo } from "../types";
 import {
   escapeForAppleScript,
@@ -89,7 +89,11 @@ export const itermAdapter: TerminalAdapter = {
       repeat with aSession in sessions of aTab
         if tty of aSession is "${safeTty}" then
           tell aSession
-            write text "${asEscaped}"
+            -- The text, then Enter on its own after a pause: in one burst it reads as a paste,
+            -- and the Enter would only add a newline to the prompt instead of submitting it.
+            write text "${asEscaped}" newline NO
+            delay ${SUBMIT_DELAY_MS / 1000}
+            write text ""
           end tell
           return
         end if

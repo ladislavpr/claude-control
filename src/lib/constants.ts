@@ -17,5 +17,10 @@ export const IDLE_THRESHOLD_MS = 60 * 1000;
 export const WORKING_THRESHOLD_MS = 10 * 1000;
 export const PROCESS_TIMEOUT_MS = 5000;
 export const APPLESCRIPT_FOCUS_DELAY_S = 0.2;
+/**
+ * Pause between typing a prompt and pressing Enter. Text and Enter arriving in one burst read as
+ * a paste in Claude Code's input: the Enter becomes a newline there instead of submitting.
+ */
+export const SUBMIT_DELAY_MS = 300;
 export const APPROVAL_SETTLE_MS = 3000;
 export const ORPHAN_CHECK_INTERVAL_MS = 30_000;

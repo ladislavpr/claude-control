@@ -1,6 +1,6 @@
 import { execFile } from "child_process";
 import { promisify } from "util";
-import { PROCESS_TIMEOUT_MS } from "../constants";
+import { PROCESS_TIMEOUT_MS, SUBMIT_DELAY_MS } from "../constants";
 import { getAdapter } from "./adapters/registry";
 import { shellEscape, shellEscapeDouble } from "./adapters/shared";
 import { buildProcessTree, detectTmuxClients, findTerminalInTree } from "./detect";
@@ -65,11 +65,13 @@ export async function closeSession(info: TerminalInfo): Promise<void> {
 }
 
 export async function sendText(info: TerminalInfo, text: string): Promise<void> {
-  // tmux: send directly to the pane — works in background without focus
+  // tmux: send directly to the pane — works in background without focus. The text goes literally
+  // (-l: a word like "Enter" in it is not a key), and Enter only after a pause, as its own key.
   if (info.inTmux && info.tmux) {
-    await execFileAsync(getTmuxBin(), ["send-keys", "-t", info.tmux.paneId, text, "Enter"], {
-      timeout: PROCESS_TIMEOUT_MS,
-    });
+    const paneId = info.tmux.paneId;
+    await execFileAsync(getTmuxBin(), ["send-keys", "-t", paneId, "-l", text], { timeout: PROCESS_TIMEOUT_MS });
+    await new Promise((resolve) => setTimeout(resolve, SUBMIT_DELAY_MS));
+    await execFileAsync(getTmuxBin(), ["send-keys", "-t", paneId, "Enter"], { timeout: PROCESS_TIMEOUT_MS });
     return;
   }
 

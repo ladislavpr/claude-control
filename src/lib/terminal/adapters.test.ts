@@ -618,13 +618,25 @@ describe("public API tmux handling", () => {
       "hello",
     );
 
-    // Should have called tmux send-keys, not the iTerm adapter
-    expect(execMock).toHaveBeenCalledWith(
-      expect.stringContaining("tmux"),
-      ["send-keys", "-t", "%5", "hello", "Enter"],
-      expect.any(Object),
-      expect.any(Function),
+    // Should have called tmux send-keys, not the iTerm adapter: the text literally, then Enter
+    // as a key of its own (in one burst Claude Code reads it as a paste and does not submit).
+    expect(execMock.mock.calls.map((c) => c[1])).toEqual([
+      ["send-keys", "-t", "%5", "-l", "hello"],
+      ["send-keys", "-t", "%5", "Enter"],
+    ]);
+  });
+
+  it("iTerm types the text without a newline, then presses Enter after a pause", async () => {
+    const execMock = mockExec();
+    const { itermAdapter } = await import("./adapters/iterm");
+
+    await itermAdapter.sendText(
+      { app: "iterm", appName: "iTerm2", processName: "iTerm2", pid: 1, inTmux: false, tty: "/dev/ttys005" },
+      "hello",
     );
+
+    const script = execMock.mock.calls.find((c) => c[0] === "osascript")?.[1][1] as string;
+    expect(script).toMatch(/write text "hello" newline NO\s+delay 0\.3\s+write text ""/);
   });
 });
 
