@@ -20,6 +20,17 @@ export async function sendKeystrokeAction(pid: number, keystroke: string) {
   refreshAfterAction();
 }
 
+/** Type a prompt into a Claude session via the API, then refresh. */
+export async function sendMessageAction(pid: number, message: string) {
+  const response = await fetch("/api/actions/open", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ action: "send-message", pid, message }),
+  });
+  if (!response.ok) throw new Error(`Message failed: ${response.status}`);
+  refreshAfterAction();
+}
+
 /** Open a URL in the configured browser (reusing its tab when open); window.open if that fails. */
 export function openUrl(url: string): void {
   fetch("/api/actions/open", {

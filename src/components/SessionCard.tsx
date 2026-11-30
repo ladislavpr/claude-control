@@ -2,7 +2,10 @@
 
 import { useState } from "react";
 import { useSettings } from "@/hooks/useSettings";
+import { canTakePrompt } from "@/lib/next-actions";
 import { ClaudeSession, PrStatus, SessionStatus, SummaryResult } from "@/lib/types";
+import { CommitChip } from "./CommitChip";
+import { FixPrButton } from "./FixPrButton";
 import { GitSummary } from "./GitSummary";
 import { OutputPreview } from "./OutputPreview";
 import { PrStatusBadge, prLabel } from "./PrStatusBadge";
@@ -95,6 +98,11 @@ export function SessionCard({
   const styles = cardStyles[displayStatus];
   const [cleanupState, setCleanupState] = useState<"idle" | "confirm" | "cleaning" | "done">("idle");
   const { cleanupCloseTabs } = useSettings();
+
+  // Suggested next actions (commit, fix the PR) type a prompt: only while the session waits.
+  const canSend = canTakePrompt(session.pid, displayStatus);
+  const changesIn = (path: string) => session.uncommitted.find((c) => c.path === path);
+  const ownRepoChanges = session.uncommitted.find((c) => !session.otherRepos.some((r) => r.path === c.path));
 
   const canCleanup =
     session.isWorktree && (displayStatus === "idle" || displayStatus === "waiting" || displayStatus === "finished");
@@ -223,10 +231,13 @@ export function SessionCard({
           {/* Git info + PR status */}
           {(session.git || prs.length > 0) && (
             <div className="mb-3 flex items-center gap-2 flex-wrap">
-              {session.git && <GitSummary git={session.git} />}
+              {session.git && (
+                <GitSummary git={session.git} changes={ownRepoChanges} pid={session.pid} canSend={canSend} />
+              )}
               {prs.map(({ url, status }) => (
                 <PrStatusBadge key={url} pr={status} label={prLabel(url)} />
               ))}
+              <FixPrButton prs={prs} pid={session.pid} canSend={canSend} />
             </div>
           )}
 
@@ -235,14 +246,18 @@ export function SessionCard({
             <div className="mb-3 flex items-center gap-1.5 flex-wrap text-[10px] font-(family-name:--font-geist-mono)">
               <span className="text-zinc-600">also in</span>
               {session.otherRepos.map((repo) => (
-                <span
+                <CommitChip
                   key={repo.path}
-                  className="has-tooltip px-1.5 py-0.5 rounded-sm bg-white/4 border border-white/6 text-zinc-400"
-                  data-tip={repo.path}
+                  changes={changesIn(repo.path)}
+                  pid={session.pid}
+                  canSend={canSend}
+                  tipPrefix={repo.path}
+                  layout="px-1.5 py-0.5 rounded-sm border"
+                  neutral="bg-white/4 border-white/6 text-zinc-400"
                 >
                   {repo.name}
                   {repo.branch && <span className="text-zinc-600"> · {repo.branch}</span>}
-                </span>
+                </CommitChip>
               ))}
             </div>
           )}

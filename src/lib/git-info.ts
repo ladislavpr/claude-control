@@ -1,6 +1,6 @@
 import { execFile } from "child_process";
 import { stat } from "fs/promises";
-import { dirname } from "path";
+import { dirname, join } from "path";
 import { promisify } from "util";
 import { GIT_TIMEOUT_MS } from "./constants";
 import { GitSummary } from "./types";
@@ -156,4 +156,31 @@ export async function getMainWorktreePath(cwd: string): Promise<string | null> {
   // First "worktree" line is always the main worktree
   const match = output.match(/^worktree (.+)$/m);
   return match ? match[1] : null;
+}
+
+/**
+ * The files of a repo with uncommitted changes (modified, staged or untracked), as absolute
+ * paths, or null when git fails. `root` is the repo's (or worktree's) top-level directory.
+ */
+export async function getChangedFiles(root: string): Promise<string[] | null> {
+  try {
+    // -z: raw paths (no quoting) and NUL-separated; status lines start with a space, so no trim.
+    const { stdout } = await execFileAsync("git", ["status", "--porcelain", "-z", "--untracked-files=all"], {
+      cwd: root,
+      timeout: GIT_TIMEOUT_MS,
+      maxBuffer: 16 * 1024 * 1024,
+    });
+    const entries = stdout.split("\0");
+    const files: string[] = [];
+    for (let i = 0; i < entries.length; i++) {
+      const entry = entries[i];
+      if (entry.length < 4) continue;
+      files.push(join(root, entry.slice(3)));
+      // A rename or copy is followed by the path it came from.
+      if (entry[0] === "R" || entry[0] === "C") i++;
+    }
+    return files;
+  } catch {
+    return null;
+  }
 }

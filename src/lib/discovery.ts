@@ -1,10 +1,11 @@
 import { readdir, stat } from "fs/promises";
-import { join } from "path";
+import { basename, join } from "path";
 import { claudeRunPids } from "./claude-cli";
 import { ORPHAN_CHECK_INTERVAL_MS } from "./constants";
-import { getGitDiff, getGitSummary, getMainWorktreePath } from "./git-info";
+import { getGitDiff, getGitSummary, getMainWorktreePath, getRepoRoot } from "./git-info";
 import { repoNameFromPath, workingDirToProjectDir } from "./paths";
 import { getAllProcessInfos, ProcessInfo } from "./process-utils";
+import { resolveUncommitted } from "./session-changes";
 import { loadSessionMeta } from "./session-meta";
 import { resolveSessionPrs } from "./session-prs";
 import { pruneSessionWork, readSessionWork } from "./session-work";
@@ -134,6 +135,11 @@ async function buildSession(
     info.workingDirectory,
     resolvedBranch ?? null,
   );
+  const cwdRoot = await getRepoRoot(info.workingDirectory);
+  const uncommitted = await resolveUncommitted(
+    [...(cwdRoot ? [{ path: cwdRoot, name: basename(cwdRoot), branch: resolvedBranch ?? null }] : []), ...otherRepos],
+    work?.editedFiles ?? [],
+  );
 
   const isWorktree = mainWorktreePath !== null && mainWorktreePath !== info.workingDirectory;
   const parentRepo = isWorktree ? mainWorktreePath : null;
@@ -178,6 +184,7 @@ async function buildSession(
     prUrls,
     otherRepos,
     unsubmittedBranches,
+    uncommitted,
     orphaned: recentActivity ? false : orphaned,
     tmuxSession,
   };

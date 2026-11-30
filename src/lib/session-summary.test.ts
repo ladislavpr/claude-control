@@ -45,6 +45,7 @@ function makeSession(overrides: Partial<ClaudeSession> = {}): ClaudeSession {
     prUrls: [],
     otherRepos: [],
     unsubmittedBranches: [],
+    uncommitted: [],
     orphaned: false,
     tmuxSession: null,
     ...overrides,

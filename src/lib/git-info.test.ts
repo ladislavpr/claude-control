@@ -1,9 +1,9 @@
 import { execFileSync } from "child_process";
-import { mkdtemp, rm, writeFile } from "fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "fs/promises";
 import { tmpdir } from "os";
 import { join } from "path";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { countCommitsNotIn } from "./git-info";
+import { countCommitsNotIn, getChangedFiles } from "./git-info";
 
 describe("countCommitsNotIn", () => {
   let repo: string;
@@ -34,5 +34,38 @@ describe("countCommitsNotIn", () => {
   it("is null when a ref does not exist here", async () => {
     expect(await countCommitsNotIn(repo, "feature", "origin/HEAD")).toBeNull();
     expect(await countCommitsNotIn(repo, "gone", "main")).toBeNull();
+  });
+});
+
+describe("getChangedFiles", () => {
+  let repo: string;
+  const git = (...args: string[]) => execFileSync("git", args, { cwd: repo, encoding: "utf8" }).trim();
+
+  beforeAll(async () => {
+    repo = await mkdtemp(join(tmpdir(), "git-changes-"));
+    git("init", "-qb", "main");
+    for (const name of ["kept.ts", "edited.ts", "staged.ts", "old name.ts"]) await writeFile(join(repo, name), name);
+    git("add", ".");
+    git("-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "base");
+    await writeFile(join(repo, "edited.ts"), "changed");
+    await writeFile(join(repo, "staged.ts"), "changed");
+    git("add", "staged.ts");
+    git("mv", "old name.ts", "new name.ts");
+    await mkdir(join(repo, "new-dir"));
+    await writeFile(join(repo, "new-dir", "untracked.ts"), "new");
+  });
+  afterAll(async () => {
+    await rm(repo, { recursive: true, force: true });
+  });
+
+  it("lists modified, staged, renamed and untracked files (inside new directories too) as absolute paths", async () => {
+    const files = await getChangedFiles(repo);
+    expect(files?.sort()).toEqual(
+      ["edited.ts", "new name.ts", "new-dir/untracked.ts", "staged.ts"].map((f) => join(repo, f)).sort(),
+    );
+  });
+
+  it("is null outside a repo", async () => {
+    expect(await getChangedFiles(tmpdir())).toBeNull();
   });
 });

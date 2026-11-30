@@ -1,6 +1,18 @@
-import { GitSummary as GitSummaryType } from "@/lib/types";
+import { GitSummary as GitSummaryType, RepoChanges } from "@/lib/types";
+import { CommitChip } from "./CommitChip";
 
-export function GitSummary({ git }: { git: GitSummaryType }) {
+export function GitSummary({
+  git,
+  changes,
+  pid,
+  canSend = false,
+}: {
+  git: GitSummaryType;
+  /** The repo's uncommitted changes split by who made them: lets the changes chip commit them. */
+  changes?: RepoChanges;
+  pid?: number | null;
+  canSend?: boolean;
+}) {
   const hasChanges = git.changedFiles > 0 || git.untrackedFiles > 0;
 
   return (
@@ -12,12 +24,18 @@ export function GitSummary({ git }: { git: GitSummaryType }) {
         <span className="font-mono text-zinc-300">{git.branch}</span>
       </span>
       {hasChanges && (
-        <span className="inline-flex items-center gap-2 px-2 py-0.5 rounded-sm bg-zinc-800/80 border border-zinc-700/50 text-xs text-zinc-400">
+        <CommitChip
+          changes={changes}
+          pid={pid}
+          canSend={canSend}
+          layout="inline-flex items-center gap-2 px-2 py-0.5 rounded-sm border text-xs"
+          neutral="bg-zinc-800/80 border-zinc-700/50 text-zinc-400"
+        >
           {git.changedFiles > 0 && <span>{git.changedFiles} changed</span>}
           {git.additions > 0 && <span className="text-emerald-400">+{git.additions}</span>}
           {git.deletions > 0 && <span className="text-red-400">-{git.deletions}</span>}
           {git.untrackedFiles > 0 && <span className="text-amber-400">+{git.untrackedFiles} new</span>}
-        </span>
+        </CommitChip>
       )}
     </div>
   );

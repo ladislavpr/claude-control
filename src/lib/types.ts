@@ -39,8 +39,18 @@ export interface ClaudeSession {
    * merged or closed PR, or commits not pushed to an open PR.
    */
   unsubmittedBranches: RepoRef[];
+  /** Repos the session works in (its own directory's first) that have uncommitted changes. */
+  uncommitted: RepoChanges[];
   orphaned: boolean;
   tmuxSession: string | null;
+}
+
+/** Uncommitted changes in a repo a session works in. */
+export interface RepoChanges extends RepoRef {
+  /** Changed files the session edited itself, relative to the repo root. */
+  ownFiles: string[];
+  /** How many other files have uncommitted changes (not edited by this session). */
+  otherFiles: number;
 }
 
 /** A repo a session works in. */

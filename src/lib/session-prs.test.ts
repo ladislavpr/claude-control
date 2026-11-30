@@ -26,7 +26,7 @@ describe("resolveSessionPrs", () => {
 
   it("lists the PRs of the branches worked on first, then PRs the session opened earlier", async () => {
     const result = await resolveSessionPrs(
-      { dirs: dirs("/repos/a/src", "/repos/b"), createdPrUrls: ["https://github.com/acme/c/pull/5"] },
+      { dirs: dirs("/repos/a/src", "/repos/b"), editedFiles: [], createdPrUrls: ["https://github.com/acme/c/pull/5"] },
       CWD,
       "own-branch",
     );
@@ -40,7 +40,11 @@ describe("resolveSessionPrs", () => {
   });
 
   it("uses the branch a commit or push reported, not the one checked out now", async () => {
-    const result = await resolveSessionPrs({ dirs: dirs(["/repos/a", "pushed-x"]), createdPrUrls: [] }, CWD, null);
+    const result = await resolveSessionPrs(
+      { dirs: dirs(["/repos/a", "pushed-x"]), editedFiles: [], createdPrUrls: [] },
+      CWD,
+      null,
+    );
 
     expect(result.otherRepos).toEqual([{ path: "/repos/a", name: "a", branch: "pushed-x" }]);
     expect(result.prUrls).toEqual(["https://github.com/acme/a/pull/pushed-x"]);
@@ -49,7 +53,7 @@ describe("resolveSessionPrs", () => {
 
   it("takes each repo's newest work: a later edit means the branch checked out now", async () => {
     const result = await resolveSessionPrs(
-      { dirs: dirs("/repos/a/src", ["/repos/a", "old-branch"]), createdPrUrls: [] },
+      { dirs: dirs("/repos/a/src", ["/repos/a", "old-branch"]), editedFiles: [], createdPrUrls: [] },
       CWD,
       null,
     );
@@ -58,15 +62,19 @@ describe("resolveSessionPrs", () => {
   });
 
   it("does not list the session's own repo among the other repos, and uses its known branch", async () => {
-    const result = await resolveSessionPrs({ dirs: dirs(`${CWD}/src`), createdPrUrls: [] }, CWD, "own-branch");
+    const result = await resolveSessionPrs(
+      { dirs: dirs(`${CWD}/src`), editedFiles: [], createdPrUrls: [] },
+      CWD,
+      "own-branch",
+    );
 
     expect(result.otherRepos).toEqual([]);
     expect(getBranchPr).toHaveBeenCalledWith(CWD, "own-branch");
   });
 
   it("falls back to the branch of the session's directory when the session changed nothing", async () => {
-    await resolveSessionPrs({ dirs: [], createdPrUrls: [] }, CWD, "own-branch");
-    await resolveSessionPrs({ dirs: dirs("/not-a-repo/x"), createdPrUrls: [] }, CWD, "own-branch");
+    await resolveSessionPrs({ dirs: [], editedFiles: [], createdPrUrls: [] }, CWD, "own-branch");
+    await resolveSessionPrs({ dirs: dirs("/not-a-repo/x"), editedFiles: [], createdPrUrls: [] }, CWD, "own-branch");
     await resolveSessionPrs(null, CWD, "main");
 
     expect(getBranchPr.mock.calls).toEqual([
@@ -77,7 +85,11 @@ describe("resolveSessionPrs", () => {
 
   it("keeps at most 4 repos and 3 PRs", async () => {
     const result = await resolveSessionPrs(
-      { dirs: dirs("/repos/r1", "/repos/r2", "/repos/r3", "/repos/r4", "/repos/r5"), createdPrUrls: [] },
+      {
+        dirs: dirs("/repos/r1", "/repos/r2", "/repos/r3", "/repos/r4", "/repos/r5"),
+        editedFiles: [],
+        createdPrUrls: [],
+      },
       CWD,
       null,
     );
@@ -89,8 +101,13 @@ describe("resolveSessionPrs", () => {
 
 describe("resolveSessionPrs: branches with commits no open PR contains", () => {
   const unsubmitted = async (branch: string) =>
-    (await resolveSessionPrs({ dirs: dirs([`/repos/${branch}`, branch]), createdPrUrls: [] }, CWD, null))
-      .unsubmittedBranches;
+    (
+      await resolveSessionPrs(
+        { dirs: dirs([`/repos/${branch}`, branch]), editedFiles: [], createdPrUrls: [] },
+        CWD,
+        null,
+      )
+    ).unsubmittedBranches;
   const commits = (counts: Record<string, number | null>) =>
     countCommitsNotIn.mockImplementation(async (_path: string, _branch: string, ref: string) =>
       ref in counts ? counts[ref] : null,

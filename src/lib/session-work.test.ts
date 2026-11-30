@@ -30,6 +30,17 @@ describe("scanTranscript", () => {
     ).toEqual(["/repos/a/src", "/repos/b"]);
   });
 
+  it("records the edited files themselves, most recent edit first", () => {
+    expect(
+      scan([
+        toolUse("1", "Edit", { file_path: "/repos/a/src/x.ts" }, at(1)),
+        toolUse("2", "NotebookEdit", { notebook_path: "/repos/b/n.ipynb" }, at(2)),
+        toolUse("3", "Edit", { file_path: "/repos/a/src/x.ts" }, at(3)),
+        toolUse("4", "Read", { file_path: "/repos/a/read.ts" }, at(4)),
+      ]).editedFiles,
+    ).toEqual(["/repos/a/src/x.ts", "/repos/b/n.ipynb"]);
+  });
+
   it("ignores reads and plain commands: only changes count", () => {
     expect(
       dirsOf([toolUse("1", "Read", { file_path: "/repos/a/x.ts" }), bash("2", "cd /repos/b && git status && git log")]),

@@ -17,6 +17,8 @@ export interface SessionWork {
   dirs: { dir: string; branch: string | null }[];
   /** Pull requests the session opened with `gh pr create`, most recent first. */
   createdPrUrls: string[];
+  /** Files the session changed with its edit tools (absolute paths), most recent first. */
+  editedFiles: string[];
 }
 
 const READ_CHUNK_BYTES = 1024 * 1024;
@@ -54,6 +56,8 @@ interface ScanState {
   dirs: Map<string, { at: number; branch: string | null }>;
   /** PR URL → when it was created. */
   createdPrUrls: Map<string, number>;
+  /** Edited file → when it was last edited. */
+  files: Map<string, number>;
   /** Tool calls (by id) whose output can tell a branch or a created PR. */
   pending: Map<string, { dir: string; prCreate: boolean }>;
   /** The working directory of the last parsed line, for a line without one. */
@@ -62,7 +66,14 @@ interface ScanState {
 }
 
 function newState(): ScanState {
-  return { dirs: new Map(), createdPrUrls: new Map(), pending: new Map(), lastCwd: null, lastAt: 0 };
+  return {
+    dirs: new Map(),
+    createdPrUrls: new Map(),
+    files: new Map(),
+    pending: new Map(),
+    lastCwd: null,
+    lastAt: 0,
+  };
 }
 
 function toAbsolute(path: string, base: string): string {
@@ -85,7 +96,10 @@ function scanToolUse(state: ScanState, block: Block, base: string, at: number): 
   const input = block.input ?? {};
   if (block.name && EDIT_TOOLS.has(block.name)) {
     const file = input.file_path ?? input.notebook_path;
-    if (typeof file === "string" && isAbsolute(file)) state.dirs.set(dirname(file), { at, branch: null });
+    if (typeof file === "string" && isAbsolute(file)) {
+      state.dirs.set(dirname(file), { at, branch: null });
+      state.files.set(file, at);
+    }
     return;
   }
   if (block.name !== "Bash" || typeof input.command !== "string") return;
@@ -169,15 +183,18 @@ function byTimeDesc<T>(entries: [T, number][]): T[] {
 function mergeWork(states: ScanState[]): SessionWork {
   const dirs = new Map<string, { at: number; branch: string | null }>();
   const prs = new Map<string, number>();
+  const files = new Map<string, number>();
   for (const state of states) {
     for (const [dir, entry] of state.dirs) {
       if ((dirs.get(dir)?.at ?? -Infinity) <= entry.at) dirs.set(dir, entry);
     }
     for (const [url, at] of state.createdPrUrls) prs.set(url, Math.max(at, prs.get(url) ?? -Infinity));
+    for (const [file, at] of state.files) files.set(file, Math.max(at, files.get(file) ?? -Infinity));
   }
   return {
     dirs: byTimeDesc([...dirs].map(([dir, e]) => [{ dir, branch: e.branch }, e.at])),
     createdPrUrls: byTimeDesc([...prs]),
+    editedFiles: byTimeDesc([...files]),
   };
 }
 

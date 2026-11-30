@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useSettings } from "@/hooks/useSettings";
+import { canTakePrompt } from "@/lib/next-actions";
 import type { RepoRef } from "@/lib/types";
 
 const iconBtnClass =
@@ -146,7 +147,7 @@ export function QuickActions({
   // The PR badges open existing PRs; this button only asks the session to create one. It is
   // always there, so the buttons keep their places, but works only while the session can take a
   // prompt. It is green while some branch has commits that no open PR contains.
-  const canSendPR = !!pid && (status === "idle" || status === "waiting");
+  const canSendPR = canTakePrompt(pid, status);
   const prNeeded = canSendPR && unsubmittedBranches.length > 0;
   const prTip = [
     "Create PR",
