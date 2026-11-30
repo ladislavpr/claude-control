@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { sendMessageAction } from "@/lib/actions";
+import { usePromptSender } from "@/hooks/usePromptSender";
 import { fixPrPrompt, type PrFixItem, prFixItems } from "@/lib/next-actions";
 import type { PrStatus } from "@/lib/types";
 import { prLabel } from "./PrStatusBadge";
@@ -23,8 +23,7 @@ export function FixPrButton({
 }) {
   const [open, setOpen] = useState(false);
   const [skipped, setSkipped] = useState<Set<string>>(new Set());
-  // "sending" until the request settles, then "sent" for a moment: no prompt is typed twice.
-  const [state, setState] = useState<"ready" | "sending" | "sent">("ready");
+  const { state, send: sendPrompt } = usePromptSender(pid, canSend);
   const items = prFixItems(prs.map((pr) => ({ ...pr, label: prLabel(pr.url) })));
   if (items.length === 0) return null;
 
@@ -33,21 +32,12 @@ export function FixPrButton({
   const send = (e: React.MouseEvent<HTMLButtonElement>) => {
     stop(e);
     e.currentTarget.blur();
-    if (!canSend || !pid || chosen.length === 0 || state !== "ready") return;
-    setState("sending");
-    sendMessageAction(pid, fixPrPrompt(chosen)).then(
-      () => {
-        // The next problems start fully checked again.
-        setOpen(false);
-        setSkipped(new Set());
-        setState("sent");
-        setTimeout(() => setState("ready"), 2000);
-      },
-      (err) => {
-        setState("ready");
-        console.error("Fix PR prompt failed:", err);
-      },
-    );
+    if (chosen.length === 0) return;
+    sendPrompt(fixPrPrompt(chosen), () => {
+      // The next problems start fully checked again.
+      setOpen(false);
+      setSkipped(new Set());
+    });
   };
   const toggle = (id: string) =>
     setSkipped((prev) => {

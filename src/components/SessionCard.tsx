@@ -1,12 +1,13 @@
 "use client";
 
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { useSettings } from "@/hooks/useSettings";
-import { canTakePrompt } from "@/lib/next-actions";
+import { canTakePrompt, isReadyToMerge } from "@/lib/next-actions";
 import { ClaudeSession, PrStatus, SessionStatus, SummaryResult } from "@/lib/types";
 import { CommitChip } from "./CommitChip";
 import { FixPrButton } from "./FixPrButton";
 import { GitSummary } from "./GitSummary";
+import { MergePrButton } from "./MergePrButton";
 import { OutputPreview } from "./OutputPreview";
 import { PrStatusBadge, prLabel } from "./PrStatusBadge";
 import { QuickActions } from "./QuickActions";
@@ -235,7 +236,12 @@ export function SessionCard({
                 <GitSummary git={session.git} changes={ownRepoChanges} pid={session.pid} canSend={canSend} />
               )}
               {prs.map(({ url, status }) => (
-                <PrStatusBadge key={url} pr={status} label={prLabel(url)} />
+                <Fragment key={url}>
+                  <PrStatusBadge pr={status} label={prLabel(url)} />
+                  {isReadyToMerge(status) && (
+                    <MergePrButton url={url} label={prLabel(url)} pid={session.pid} canSend={canSend} />
+                  )}
+                </Fragment>
               ))}
               <FixPrButton prs={prs} pid={session.pid} canSend={canSend} />
             </div>

@@ -92,6 +92,20 @@ export function prFixItems(prs: { url: string; label: string; status: PrStatus }
   return items;
 }
 
+/**
+ * Whether GitHub reports the PR ready to merge: open, and its merge state CLEAN (required checks
+ * pass, required reviews done, no conflicts) or HAS_HOOKS (the same, with merge hooks). UNSTABLE
+ * (optional checks failing) and anything blocked, behind, draft or unknown is not ready.
+ */
+export function isReadyToMerge(status: PrStatus): boolean {
+  return status.state === "OPEN" && (status.mergeStateStatus === "CLEAN" || status.mergeStateStatus === "HAS_HOOKS");
+}
+
+/** Asks the session to merge a pull request GitHub reports ready. */
+export function mergePrPrompt(url: string): string {
+  return `Merge the pull request ${url}: GitHub reports it ready to merge (checks pass, reviews done).`;
+}
+
 /** One prompt for the chosen fixes, grouped by pull request. */
 export function fixPrPrompt(items: PrFixItem[]): string {
   const byPr = new Map<string, PrFixItem[]>();

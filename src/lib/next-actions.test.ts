@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { canTakePrompt, changesTip, commitPrompt, fixPrPrompt, prFixItems } from "./next-actions";
+import {
+  canTakePrompt,
+  changesTip,
+  commitPrompt,
+  fixPrPrompt,
+  isReadyToMerge,
+  mergePrPrompt,
+  prFixItems,
+} from "./next-actions";
 import type { PrStatus, RepoChanges } from "./types";
 
 const changes = (ownFiles: string[], otherFiles = 0): RepoChanges => ({
@@ -87,6 +95,28 @@ describe("prFixItems", () => {
     expect(items(pr({ reviewDecision: "CHANGES_REQUESTED" })).map((i) => i.task)).toEqual([
       "address the requested changes",
     ]);
+  });
+});
+
+describe("isReadyToMerge", () => {
+  it("is true for an open PR GitHub reports mergeable with every requirement met", () => {
+    expect(isReadyToMerge(pr())).toBe(true);
+    expect(isReadyToMerge(pr({ mergeStateStatus: "HAS_HOOKS" }))).toBe(true);
+  });
+
+  it("is false while anything blocks, is pending or optional checks fail, and for a closed PR", () => {
+    for (const mergeStateStatus of ["BLOCKED", "BEHIND", "DIRTY", "UNSTABLE", "UNKNOWN"] as const) {
+      expect(isReadyToMerge(pr({ mergeStateStatus }))).toBe(false);
+    }
+    expect(isReadyToMerge(pr({ state: "MERGED" }))).toBe(false);
+  });
+});
+
+describe("mergePrPrompt", () => {
+  it("names the PR in one line", () => {
+    expect(mergePrPrompt("https://github.com/acme/a/pull/1")).toBe(
+      "Merge the pull request https://github.com/acme/a/pull/1: GitHub reports it ready to merge (checks pass, reviews done).",
+    );
   });
 });
 

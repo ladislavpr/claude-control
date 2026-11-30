@@ -1,7 +1,7 @@
 "use client";
 
-import { type ReactNode, useState } from "react";
-import { sendMessageAction } from "@/lib/actions";
+import type { ReactNode } from "react";
+import { usePromptSender } from "@/hooks/usePromptSender";
 import { changesTip, commitPrompt } from "@/lib/next-actions";
 import type { RepoChanges } from "@/lib/types";
 
@@ -28,9 +28,7 @@ export function CommitChip({
   neutral: string;
   children: ReactNode;
 }) {
-  // "sending" until the request settles, then "sent" for a moment: a double click (or Space on
-  // the still-focused chip) must not type the prompt twice.
-  const [state, setState] = useState<"ready" | "sending" | "sent">("ready");
+  const { state, send } = usePromptSender(pid, canSend);
   const tip = [tipPrefix, state === "sent" ? "Commit prompt sent" : changes && changesTip(changes, canSend)]
     .filter(Boolean)
     .join(" · ");
@@ -47,18 +45,7 @@ export function CommitChip({
     // The chip sits on the card: the click must not also (de)select it.
     e.stopPropagation();
     e.currentTarget.blur();
-    if (!canSend || !pid || state !== "ready") return;
-    setState("sending");
-    sendMessageAction(pid, commitPrompt(changes)).then(
-      () => {
-        setState("sent");
-        setTimeout(() => setState("ready"), 2000);
-      },
-      (err) => {
-        setState("ready");
-        console.error("Commit prompt failed:", err);
-      },
-    );
+    send(commitPrompt(changes));
   };
 
   return (
