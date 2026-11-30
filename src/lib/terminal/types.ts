@@ -29,6 +29,11 @@ export interface TerminalInfo {
     clientTty: string; // TTY of the tmux client (terminal tab's TTY, NOT pane TTY)
   };
   tty: string; // The claude process's TTY (or "" on failure)
+  /**
+   * For a session in no known terminal: the app bundle it runs inside (e.g. VS Code's extension or
+   * integrated terminal, "/Applications/Visual Studio Code.app"). Focus brings that app forward.
+   */
+  hostApp?: string;
 }
 
 export interface TmuxPaneInfo {

@@ -202,6 +202,27 @@ export function findTerminalInTree(
   return UNKNOWN_TERMINAL;
 }
 
+/** The outermost app bundle in a process path; a helper inside another app's bundle counts as that app. */
+const APP_BUNDLE = /^(\/.+?\.app)\/Contents\//;
+
+/**
+ * The app a process runs inside, from the nearest ancestor that is part of an app bundle
+ * (e.g. "/Applications/Visual Studio Code.app" for a session of its Claude Code extension).
+ */
+export function findHostApp(startPid: number, processTree: Map<number, ProcessTreeEntry>): string | null {
+  let currentPid = startPid;
+  const visited = new Set<number>();
+  while (currentPid > 1 && !visited.has(currentPid)) {
+    visited.add(currentPid);
+    const entry = processTree.get(currentPid);
+    if (!entry) break;
+    const bundle = entry.comm.match(APP_BUNDLE)?.[1];
+    if (bundle) return bundle;
+    currentPid = entry.ppid;
+  }
+  return null;
+}
+
 /**
  * Match a process comm string against known terminals.
  * Handles full paths like /Applications/iTerm.app/Contents/MacOS/iTerm2.
@@ -278,12 +299,16 @@ export async function detectTerminal(
       termApp = findTerminalInTree(pid, processTree);
     }
 
+    // No known terminal (an IDE's extension or integrated terminal): remember the app it runs in.
+    const hostApp = termApp.app === "unknown" && !inTmux ? findHostApp(pid, processTree) : null;
+
     const result: TerminalInfo = {
       ...termApp,
       pid,
       inTmux,
       tty,
       ...(tmuxInfo ? { tmux: tmuxInfo } : {}),
+      ...(hostApp ? { hostApp } : {}),
     };
 
     if (result.app !== "unknown") {
@@ -291,7 +316,9 @@ export async function detectTerminal(
     }
     return result;
   } catch {
-    return { ...UNKNOWN_TERMINAL, pid, inTmux: false, tty: "" };
+    // No tty: a session without a terminal, such as VS Code's Claude Code extension.
+    const hostApp = findHostApp(pid, processTree);
+    return { ...UNKNOWN_TERMINAL, pid, inTmux: false, tty: "", ...(hostApp ? { hostApp } : {}) };
   }
 }
 

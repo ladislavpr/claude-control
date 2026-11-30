@@ -773,3 +773,37 @@ describe("focus and raise run one at a time", () => {
     expect(scripts(execMock)).toEqual(["raise /dev/ttys007", "focus /dev/ttys004"]);
   });
 });
+
+describe("focusSession without a terminal", () => {
+  beforeEach(() => {
+    vi.resetModules();
+  });
+
+  it("brings the app the session runs in forward, without a folder (that could open a new window)", async () => {
+    const execMock = mockExec();
+    const { focusSession } = await import("./adapters");
+
+    await focusSession({
+      app: "unknown",
+      appName: "Unknown",
+      processName: "unknown",
+      pid: 1,
+      inTmux: false,
+      tty: "",
+      hostApp: "/Applications/Visual Studio Code.app",
+    });
+
+    expect(execMock.mock.calls.map((c) => [c[0], c[1]])).toEqual([
+      ["open", ["-a", "/Applications/Visual Studio Code.app"]],
+    ]);
+  });
+
+  it("does nothing for an unknown terminal outside any app", async () => {
+    const execMock = mockExec();
+    const { focusSession } = await import("./adapters");
+
+    await focusSession({ app: "unknown", appName: "Unknown", processName: "unknown", pid: 1, inTmux: false, tty: "" });
+
+    expect(execMock).not.toHaveBeenCalled();
+  });
+});

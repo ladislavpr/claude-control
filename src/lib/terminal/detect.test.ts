@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { findClaudePidsFromTree, findTerminalInTree, isOrphaned, matchTerminal } from "./detect";
+import { findClaudePidsFromTree, findHostApp, findTerminalInTree, isOrphaned, matchTerminal } from "./detect";
 import type { ProcessTreeEntry } from "./types";
 
 describe("matchTerminal", () => {
@@ -283,5 +283,64 @@ describe("detectTerminal cache", () => {
     const after = await detectTerminal(CLAUDE, treeWithClient(600), panes);
 
     expect(after.tmux).toMatchObject({ clientPid: 600, clientTty: "/dev/ttys009" });
+  });
+});
+
+describe("findHostApp", () => {
+  const VSCODE = "/Applications/Visual Studio Code.app";
+  /** VS Code's Claude Code extension: claude under the extension host, a helper inside VS Code's bundle. */
+  const extensionTree = new Map<number, ProcessTreeEntry>([
+    [
+      100,
+      {
+        ppid: 50,
+        comm: "/Users/me/.vscode/extensions/anthropic.claude-code-2.1.0-darwin-arm64/resources/native-binary/claude",
+        cpuPercent: 0,
+      },
+    ],
+    [
+      50,
+      {
+        ppid: 10,
+        comm: `${VSCODE}/Contents/Frameworks/Code Helper (Plugin).app/Contents/MacOS/Code Helper (Plugin)`,
+        cpuPercent: 0,
+      },
+    ],
+    [10, { ppid: 1, comm: `${VSCODE}/Contents/MacOS/Code`, cpuPercent: 0 }],
+  ]);
+
+  it("finds the app a session runs in, taking a helper as its outer app", () => {
+    expect(findHostApp(100, extensionTree)).toBe(VSCODE);
+  });
+
+  it("is null for a session outside any app bundle", () => {
+    const tree = new Map<number, ProcessTreeEntry>([
+      [100, { ppid: 50, comm: "claude", cpuPercent: 0 }],
+      [50, { ppid: 1, comm: "/usr/sbin/sshd", cpuPercent: 0 }],
+    ]);
+    expect(findHostApp(100, tree)).toBeNull();
+  });
+});
+
+describe("detectTerminal without a terminal", () => {
+  it("remembers the app a session without a tty runs in", async () => {
+    vi.resetModules();
+    vi.doMock("child_process", () => ({
+      execFile: (...args: unknown[]) => {
+        const cb = args[args.length - 1] as (err: null, result: { stdout: string; stderr: string }) => void;
+        cb(null, { stdout: "??\n", stderr: "" });
+      },
+    }));
+    const { detectTerminal } = await import("./detect");
+    const tree = new Map<number, ProcessTreeEntry>([
+      [100, { ppid: 10, comm: "claude", cpuPercent: 0 }],
+      [10, { ppid: 1, comm: "/Applications/Visual Studio Code.app/Contents/MacOS/Code", cpuPercent: 0 }],
+    ]);
+
+    expect(await detectTerminal(100, tree, new Map())).toMatchObject({
+      app: "unknown",
+      tty: "",
+      hostApp: "/Applications/Visual Studio Code.app",
+    });
   });
 });

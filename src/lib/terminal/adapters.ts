@@ -49,8 +49,13 @@ export function focusSession(info: TerminalInfo): Promise<void> {
 
     const effectiveInfo = terminalTabInfo(info);
     const adapter = getAdapter(effectiveInfo.app);
-    if (!adapter) return; // Unknown terminal — nothing to focus
-    await adapter.focus(effectiveInfo);
+    if (adapter) {
+      await adapter.focus(effectiveInfo);
+    } else if (effectiveInfo.hostApp) {
+      // No terminal (e.g. VS Code's Claude Code extension): bring the app it runs in forward, on
+      // its most recent window. Opening it with the session's folder could open a new window.
+      await execFileAsync("open", ["-a", effectiveInfo.hostApp], { timeout: PROCESS_TIMEOUT_MS });
+    }
   });
 }
 
