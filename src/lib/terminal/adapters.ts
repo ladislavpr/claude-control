@@ -29,13 +29,29 @@ function terminalTabInfo(info: TerminalInfo): TerminalInfo {
   return info.inTmux && info.tmux?.clientTty ? { ...info, tty: info.tmux.clientTty } : info;
 }
 
-export async function focusSession(info: TerminalInfo): Promise<void> {
-  await selectTmuxPane(info);
+// Focuses and raises reorder the same windows, so they run one at a time, in the order asked.
+// A raise (of the card selected a moment ago) must not land after a focus (the Terminal button
+// on another card) and put its own window in front.
+let windowOps: Promise<unknown> = Promise.resolve();
+/** Counts focuses asked for: a raise asked for before the latest focus is out of date. */
+let focusRequests = 0;
 
-  const effectiveInfo = terminalTabInfo(info);
-  const adapter = getAdapter(effectiveInfo.app);
-  if (!adapter) return; // Unknown terminal — nothing to focus
-  await adapter.focus(effectiveInfo);
+function oneAtATime<T>(op: () => Promise<T>): Promise<T> {
+  const run = windowOps.then(op, op);
+  windowOps = run.catch(() => undefined);
+  return run;
+}
+
+export function focusSession(info: TerminalInfo): Promise<void> {
+  focusRequests++;
+  return oneAtATime(async () => {
+    await selectTmuxPane(info);
+
+    const effectiveInfo = terminalTabInfo(info);
+    const adapter = getAdapter(effectiveInfo.app);
+    if (!adapter) return; // Unknown terminal — nothing to focus
+    await adapter.focus(effectiveInfo);
+  });
 }
 
 /**
@@ -44,11 +60,16 @@ export async function focusSession(info: TerminalInfo): Promise<void> {
  * terminal cannot do that, or the window is minimized or hidden. In tmux, the client is
  * switched to the session's pane only once its window was raised, so it shows the session.
  */
-export async function raiseSession(info: TerminalInfo): Promise<void> {
-  const effectiveInfo = terminalTabInfo(info);
-  const adapter = getAdapter(effectiveInfo.app);
-  if (!adapter?.raise) return;
-  if (await adapter.raise(effectiveInfo)) await selectTmuxPane(info);
+export function raiseSession(info: TerminalInfo): Promise<void> {
+  const focusesBefore = focusRequests;
+  return oneAtATime(async () => {
+    // A focus asked for since overtakes this raise: the user went to that terminal.
+    if (focusRequests !== focusesBefore) return;
+    const effectiveInfo = terminalTabInfo(info);
+    const adapter = getAdapter(effectiveInfo.app);
+    if (!adapter?.raise) return;
+    if (await adapter.raise(effectiveInfo)) await selectTmuxPane(info);
+  });
 }
 
 export async function closeSession(info: TerminalInfo): Promise<void> {

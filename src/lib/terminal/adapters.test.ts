@@ -682,6 +682,16 @@ describe("raiseSession", () => {
     expect(script).not.toContain("activate");
   });
 
+  it("leaves the windows alone while iTerm is the active app (a focus just activated it)", async () => {
+    const execMock = mockExec(osascriptPrints(false));
+    const { raiseSession } = await import("./adapters");
+
+    await raiseSession({ ...baseInfo, app: "iterm" });
+
+    const script = execMock.mock.calls[0][1][1] as string;
+    expect(script.indexOf("if frontmost then return false")).toBeLessThan(script.indexOf("repeat with aWindow"));
+  });
+
   it("switches the tmux client to the session's pane after raising the client's tab", async () => {
     const execMock = mockExec(osascriptPrints(true));
     const { raiseSession } = await import("./adapters");
@@ -711,5 +721,55 @@ describe("raiseSession", () => {
     await raiseSession({ ...baseInfo, app, inTmux: true, tmux });
 
     expect(execMock).not.toHaveBeenCalled();
+  });
+});
+
+// ── focus and raise ordering ────────────────────────────────────────────────
+
+describe("focus and raise run one at a time", () => {
+  const info = (tty: string) =>
+    ({ app: "iterm", appName: "iTerm2", processName: "iTerm2", pid: 42000, inTmux: false, tty }) as const;
+  /** Which tty each osascript call was about, and whether it focused (activate) or raised. */
+  const scripts = (execMock: ReturnType<typeof vi.fn>) =>
+    execMock.mock.calls.map((c) => {
+      const script = c[1][1] as string;
+      return `${script.includes("activate") ? "focus" : "raise"} ${script.match(/\/dev\/ttys\d+/)?.[0]}`;
+    });
+
+  beforeEach(() => {
+    vi.resetModules();
+    vi.doMock("./adapters/iterm-api", () => ({ tryFocusItermSession: vi.fn().mockResolvedValue(false) }));
+  });
+
+  it("drops a raise that a focus overtook before it started", async () => {
+    const execMock = mockExec(() => "true");
+    const { focusSession, raiseSession } = await import("./adapters");
+
+    await Promise.all([raiseSession(info("/dev/ttys007")), focusSession(info("/dev/ttys004"))]);
+
+    expect(scripts(execMock)).toEqual(["focus /dev/ttys004"]);
+  });
+
+  it("focuses only once a raise already running has finished", async () => {
+    const pending: (() => void)[] = [];
+    const execMock = vi.fn().mockImplementation((...args: unknown[]) => {
+      const cb = args[args.length - 1] as (err: null, result: { stdout: string; stderr: string }) => void;
+      pending.push(() => cb(null, { stdout: "true", stderr: "" }));
+    });
+    vi.doMock("child_process", () => ({ execFile: execMock }));
+    const { focusSession, raiseSession } = await import("./adapters");
+
+    const raise = raiseSession(info("/dev/ttys007"));
+    await vi.waitFor(() => expect(pending).toHaveLength(1));
+    const focus = focusSession(info("/dev/ttys004"));
+    await new Promise((r) => setTimeout(r, 10));
+    expect(scripts(execMock)).toEqual(["raise /dev/ttys007"]);
+
+    pending[0]();
+    await raise;
+    await vi.waitFor(() => expect(pending).toHaveLength(2));
+    pending[1]();
+    await focus;
+    expect(scripts(execMock)).toEqual(["raise /dev/ttys007", "focus /dev/ttys004"]);
   });
 });

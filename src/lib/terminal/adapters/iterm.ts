@@ -44,11 +44,16 @@ end tell`;
  * the session was raised. (`set index of aWindow` would only reorder iTerm's own windows; it
  * does not bring the window above another app's.) Never launches iTerm: a raise follows a mere
  * selection, and a cached tty may belong to an iTerm that has quit since.
+ *
+ * Does nothing while iTerm is the active app: a raise only places a window behind the dashboard.
+ * Once a focus (the Terminal button, Enter) has activated iTerm, a raise of the previously
+ * selected card arriving just after it would put that card's window in front instead.
  */
 export function raiseScript(ttyPath: string): string {
   const safeTty = escapeForAppleScript(ttyPath);
   return `if application id "com.googlecode.iterm2" is not running then return false
 tell application "iTerm"
+  if frontmost then return false
   repeat with aWindow in windows
     repeat with aTab in tabs of aWindow
       repeat with aSession in sessions of aTab
