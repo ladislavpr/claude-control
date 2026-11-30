@@ -143,18 +143,24 @@ export function QuickActions({
     setTimeout(() => setPrSending(false), 2000);
   };
 
-  const showPRButton = pid && (status === "idle" || status === "waiting");
   // The PR badges open existing PRs; this button only asks the session to create one. It is
-  // green while some branch has commits that no open PR contains.
-  const prNeeded = unsubmittedBranches.length > 0;
-  const prTip = prNeeded
-    ? `Create PR · ${unsubmittedBranches.map((b) => `${b.name}@${b.branch}`).join(", ")} has commits not in an open PR`
-    : "Create PR";
+  // always there, so the buttons keep their places, but works only while the session can take a
+  // prompt. It is green while some branch has commits that no open PR contains.
+  const canSendPR = !!pid && (status === "idle" || status === "waiting");
+  const prNeeded = canSendPR && unsubmittedBranches.length > 0;
+  const prTip = [
+    "Create PR",
+    unsubmittedBranches.length > 0 &&
+      `${unsubmittedBranches.map((b) => `${b.name}@${b.branch}`).join(", ")} has commits not in an open PR`,
+    !canSendPR && (pid ? "available when the session is idle" : "the session has ended"),
+  ]
+    .filter(Boolean)
+    .join(" · ");
 
   return (
     <div className="flex items-center gap-1.5 w-full">
       {/* PR button: sends the create-PR prompt; green when there are commits to put in a PR */}
-      {showPRButton ? (
+      {canSendPR ? (
         <IconButton
           onClick={sendCreatePR}
           tip={prSending ? "Sent!" : prTip}
@@ -166,7 +172,16 @@ export function QuickActions({
         >
           {prIcon}
         </IconButton>
-      ) : null}
+      ) : (
+        // Inert, not `disabled`: a disabled button gets no mouse events, so no tooltip.
+        <IconButton
+          onClick={(e) => e.stopPropagation()}
+          tip={prTip}
+          className="flex-1 flex items-center justify-center h-8 rounded-lg border bg-white/2 border-white/5 text-zinc-700 cursor-default"
+        >
+          {prIcon}
+        </IconButton>
+      )}
 
       {pid && orphaned ? (
         <>
