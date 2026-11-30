@@ -5,26 +5,36 @@ import type { PrStatus, RepoChanges } from "./types";
  * click. Every prompt is a single line, because it is typed into the session's terminal.
  */
 
-/** Files named in a commit prompt or tooltip; the rest are counted. */
-const MAX_LISTED_FILES = 15;
+/** Files named in a tooltip; the rest are counted. (A prompt names them all.) */
+const MAX_TIP_FILES = 5;
 
-/** A session takes a prompt only while it waits for the user. */
+/**
+ * A session takes a prompt only while idle at its input. "waiting" means a permission or
+ * question prompt is on screen: typed text and its Enter would answer that prompt instead.
+ */
 export function canTakePrompt(pid: number | null | undefined, status: string | undefined): boolean {
-  return !!pid && (status === "idle" || status === "waiting");
+  return !!pid && status === "idle";
 }
 
-function listFiles(files: string[], max = MAX_LISTED_FILES): string {
+function listFiles(files: string[], max = Infinity): string {
   const shown = files.slice(0, max).join(", ");
   return files.length > max ? `${shown} and ${files.length - max} more` : shown;
 }
 
 const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
 
-/** Asks the session to commit the files it edited in a repo, and nothing else there. */
+/**
+ * Asks the session to commit the files it edited in a repo. Other changes there may be another
+ * session's work in the same checkout, or files the session's own commands generated (a lockfile):
+ * it decides which are its own, and leaves the rest alone.
+ */
 export function commitPrompt(changes: RepoChanges): string {
+  const where = changes.branch ? `${changes.path} (branch ${changes.branch})` : changes.path;
   return (
-    `Commit your uncommitted changes in ${changes.path}: ${listFiles(changes.ownFiles)}.` +
-    (changes.otherFiles > 0 ? " Leave the other uncommitted files there alone: you did not edit them." : "")
+    `Commit your uncommitted changes in ${where}: ${listFiles(changes.ownFiles)}.` +
+    (changes.otherFiles > 0
+      ? " Other uncommitted changes there may belong to other sessions: leave them alone, except files your own commands generated for these changes (such as a lockfile)."
+      : "")
   );
 }
 
@@ -33,7 +43,7 @@ export function changesTip(changes: RepoChanges, canSend: boolean): string {
   const own = changes.ownFiles.length;
   const parts: string[] = [];
   if (own > 0) {
-    parts.push(`${plural(own, "uncommitted file")} this session edited: ${listFiles(changes.ownFiles, 5)}`);
+    parts.push(`${plural(own, "uncommitted file")} this session edited: ${listFiles(changes.ownFiles, MAX_TIP_FILES)}`);
     parts.push(canSend ? "click to ask it to commit them" : "commit available when the session is idle");
   }
   if (changes.otherFiles > 0) {

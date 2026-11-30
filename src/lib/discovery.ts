@@ -2,7 +2,7 @@ import { readdir, stat } from "fs/promises";
 import { basename, join } from "path";
 import { claudeRunPids } from "./claude-cli";
 import { ORPHAN_CHECK_INTERVAL_MS } from "./constants";
-import { getGitDiff, getGitSummary, getMainWorktreePath, getRepoRoot } from "./git-info";
+import { getGitDiff, getGitSummary, getMainWorktreePath } from "./git-info";
 import { repoNameFromPath, workingDirToProjectDir } from "./paths";
 import { getAllProcessInfos, ProcessInfo } from "./process-utils";
 import { resolveUncommitted } from "./session-changes";
@@ -130,12 +130,11 @@ async function buildSession(
   }
 
   const resolvedBranch = git?.branch ?? branch;
-  const { prUrls, otherRepos, unsubmittedBranches } = await resolveSessionPrs(
+  const { prUrls, otherRepos, unsubmittedBranches, cwdRoot } = await resolveSessionPrs(
     work,
     info.workingDirectory,
     resolvedBranch ?? null,
   );
-  const cwdRoot = await getRepoRoot(info.workingDirectory);
   const uncommitted = await resolveUncommitted(
     [...(cwdRoot ? [{ path: cwdRoot, name: basename(cwdRoot), branch: resolvedBranch ?? null }] : []), ...otherRepos],
     work?.editedFiles ?? [],

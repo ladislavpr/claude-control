@@ -17,8 +17,11 @@ export interface SessionWork {
   dirs: { dir: string; branch: string | null }[];
   /** Pull requests the session opened with `gh pr create`, most recent first. */
   createdPrUrls: string[];
-  /** Files the session changed with its edit tools (absolute paths), most recent first. */
-  editedFiles: string[];
+  /**
+   * Files the session changed with its edit tools (absolute paths as the model wrote them), most
+   * recent first, each with when its last successful edit finished.
+   */
+  editedFiles: { path: string; at: number }[];
 }
 
 const READ_CHUNK_BYTES = 1024 * 1024;
@@ -43,6 +46,7 @@ interface Block {
   input?: { file_path?: unknown; notebook_path?: unknown; command?: unknown };
   tool_use_id?: string;
   content?: unknown;
+  is_error?: boolean;
 }
 interface TranscriptLine {
   type?: string;
@@ -56,13 +60,20 @@ interface ScanState {
   dirs: Map<string, { at: number; branch: string | null }>;
   /** PR URL → when it was created. */
   createdPrUrls: Map<string, number>;
-  /** Edited file → when it was last edited. */
+  /** Edited file → when its last successful edit finished. */
   files: Map<string, number>;
-  /** Tool calls (by id) whose output can tell a branch or a created PR. */
-  pending: Map<string, { dir: string; prCreate: boolean }>;
+  /** Tool calls (by id) whose output tells a branch, a created PR, or whether an edit happened. */
+  pending: Map<string, PendingCall>;
   /** The working directory of the last parsed line, for a line without one. */
   lastCwd: string | null;
   lastAt: number;
+}
+
+interface PendingCall {
+  dir: string;
+  prCreate: boolean;
+  /** The file an edit tool call changes, once its output says it succeeded. */
+  file?: string;
 }
 
 function newState(): ScanState {
@@ -98,13 +109,15 @@ function scanToolUse(state: ScanState, block: Block, base: string, at: number): 
     const file = input.file_path ?? input.notebook_path;
     if (typeof file === "string" && isAbsolute(file)) {
       state.dirs.set(dirname(file), { at, branch: null });
-      state.files.set(file, at);
+      // The file counts as edited only once the call succeeds (a rejected or failed edit
+      // changes nothing): see scanToolResult.
+      if (block.id) awaitOutput(state, block.id, { dir: dirname(file), prCreate: false, file });
     }
     return;
   }
   if (block.name !== "Bash" || typeof input.command !== "string") return;
   const command = input.command;
-  let last: { dir: string; prCreate: boolean } | null = null;
+  let last: PendingCall | null = null;
   for (const m of command.matchAll(GIT_WORK)) {
     const runDir = dirAt(command, m.index ?? 0, base);
     last = { dir: m[1] ? toAbsolute(m[1], runDir) : runDir, prCreate: false };
@@ -114,10 +127,12 @@ function scanToolUse(state: ScanState, block: Block, base: string, at: number): 
     last = { dir: dirAt(command, m.index ?? 0, base), prCreate: true };
     state.dirs.set(last.dir, { at, branch: state.dirs.get(last.dir)?.branch ?? null });
   }
-  if (last && block.id) {
-    if (state.pending.size >= MAX_PENDING) state.pending.clear();
-    state.pending.set(block.id, last);
-  }
+  if (last && block.id) awaitOutput(state, block.id, last);
+}
+
+function awaitOutput(state: ScanState, id: string, call: PendingCall): void {
+  if (state.pending.size >= MAX_PENDING) state.pending.clear();
+  state.pending.set(id, call);
 }
 
 function textOf(content: unknown): string {
@@ -130,6 +145,10 @@ function scanToolResult(state: ScanState, block: Block, at: number): void {
   const call = block.tool_use_id ? state.pending.get(block.tool_use_id) : undefined;
   if (!call) return;
   state.pending.delete(block.tool_use_id!);
+  if (call.file) {
+    if (!block.is_error) state.files.set(call.file, at);
+    return;
+  }
   const output = textOf(block.content);
   if (call.prCreate) {
     for (const m of output.matchAll(PR_URL)) state.createdPrUrls.set(m[0], at);
@@ -194,7 +213,7 @@ function mergeWork(states: ScanState[]): SessionWork {
   return {
     dirs: byTimeDesc([...dirs].map(([dir, e]) => [{ dir, branch: e.branch }, e.at])),
     createdPrUrls: byTimeDesc([...prs]),
-    editedFiles: byTimeDesc([...files]),
+    editedFiles: byTimeDesc([...files].map(([path, at]) => [{ path, at }, at])),
   };
 }
 

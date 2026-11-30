@@ -63,8 +63,8 @@ async function workRepos(work: SessionWork, cwdRoot: string | null, cwdBranch: s
 }
 
 /**
- * The session's pull requests, the repos it works in besides its own directory's, and the
- * branches with commits no open PR contains (a PR to open, or commits to push):
+ * The session's pull requests, the repos it works in besides its own directory's (whose root is
+ * `cwdRoot`), and the branches with commits no open PR contains (a PR to open, or commits to push):
  * - the PR of the branch it works on in each repo it changed, then PRs it opened earlier;
  * - a session that changed nothing falls back to its own directory's branch. (When it did change
  *   something, that branch may be unrelated work, e.g. another session's.)
@@ -73,7 +73,7 @@ export async function resolveSessionPrs(
   work: SessionWork | null,
   cwd: string,
   cwdBranch: string | null,
-): Promise<{ prUrls: string[]; otherRepos: RepoRef[]; unsubmittedBranches: RepoRef[] }> {
+): Promise<{ prUrls: string[]; otherRepos: RepoRef[]; unsubmittedBranches: RepoRef[]; cwdRoot: string | null }> {
   const cwdRoot = await getRepoRoot(cwd);
   const repos = work ? await workRepos(work, cwdRoot, cwdBranch) : [];
   const created = work?.createdPrUrls ?? [];
@@ -100,5 +100,6 @@ export async function resolveSessionPrs(
     prUrls,
     otherRepos: repos.filter((r) => r.path !== cwdRoot),
     unsubmittedBranches: branches.filter((b) => b.unsubmitted).map((b) => b.repo),
+    cwdRoot,
   };
 }

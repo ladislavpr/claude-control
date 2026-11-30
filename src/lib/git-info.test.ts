@@ -53,15 +53,16 @@ describe("getChangedFiles", () => {
     git("mv", "old name.ts", "new name.ts");
     await mkdir(join(repo, "new-dir"));
     await writeFile(join(repo, "new-dir", "untracked.ts"), "new");
+    await writeFile(join(repo, "untracked.ts"), "new");
   });
   afterAll(async () => {
     await rm(repo, { recursive: true, force: true });
   });
 
-  it("lists modified, staged, renamed and untracked files (inside new directories too) as absolute paths", async () => {
+  it("lists modified, staged, renamed and untracked files as absolute paths, a new directory as one entry", async () => {
     const files = await getChangedFiles(repo);
     expect(files?.sort()).toEqual(
-      ["edited.ts", "new name.ts", "new-dir/untracked.ts", "staged.ts"].map((f) => join(repo, f)).sort(),
+      ["edited.ts", "new name.ts", "new-dir/", "staged.ts", "untracked.ts"].map((f) => join(repo, f)).sort(),
     );
   });
 

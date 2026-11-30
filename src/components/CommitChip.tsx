@@ -28,8 +28,10 @@ export function CommitChip({
   neutral: string;
   children: ReactNode;
 }) {
-  const [sent, setSent] = useState(false);
-  const tip = [tipPrefix, sent ? "Commit prompt sent" : changes && changesTip(changes, canSend)]
+  // "sending" until the request settles, then "sent" for a moment: a double click (or Space on
+  // the still-focused chip) must not type the prompt twice.
+  const [state, setState] = useState<"ready" | "sending" | "sent">("ready");
+  const tip = [tipPrefix, state === "sent" ? "Commit prompt sent" : changes && changesTip(changes, canSend)]
     .filter(Boolean)
     .join(" · ");
 
@@ -41,16 +43,21 @@ export function CommitChip({
     );
   }
 
-  const commit = (e: React.MouseEvent) => {
+  const commit = (e: React.MouseEvent<HTMLButtonElement>) => {
     // The chip sits on the card: the click must not also (de)select it.
     e.stopPropagation();
-    if (!canSend || !pid) return;
+    e.currentTarget.blur();
+    if (!canSend || !pid || state !== "ready") return;
+    setState("sending");
     sendMessageAction(pid, commitPrompt(changes)).then(
       () => {
-        setSent(true);
-        setTimeout(() => setSent(false), 2000);
+        setState("sent");
+        setTimeout(() => setState("ready"), 2000);
       },
-      (err) => console.error("Commit prompt failed:", err),
+      (err) => {
+        setState("ready");
+        console.error("Commit prompt failed:", err);
+      },
     );
   };
 

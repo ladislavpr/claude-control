@@ -10,7 +10,7 @@ const stop = (e: React.MouseEvent) => e.stopPropagation();
 
 /**
  * Asks the session to fix what its open pull requests need (an experimental next action): a
- * click sends everything, the arrow opens a checklist to pick only some of it.
+ * click sends everything checked (all of it unless unchecked in the checklist the arrow opens).
  */
 export function FixPrButton({
   prs,
@@ -23,21 +23,30 @@ export function FixPrButton({
 }) {
   const [open, setOpen] = useState(false);
   const [skipped, setSkipped] = useState<Set<string>>(new Set());
-  const [sent, setSent] = useState(false);
+  // "sending" until the request settles, then "sent" for a moment: no prompt is typed twice.
+  const [state, setState] = useState<"ready" | "sending" | "sent">("ready");
   const items = prFixItems(prs.map((pr) => ({ ...pr, label: prLabel(pr.url) })));
   if (items.length === 0) return null;
 
   const chosen = items.filter((i) => !skipped.has(i.id));
-  const describe = (list: PrFixItem[]) => list.map((i) => `${i.label}: ${i.task}`).join("; ");
-  const send = (list: PrFixItem[]) => {
-    if (!canSend || !pid || list.length === 0) return;
-    sendMessageAction(pid, fixPrPrompt(list)).then(
+  const describe = (list: PrFixItem[]) => list.map((i) => `${i.label} – ${i.task}`).join("; ");
+  const send = (e: React.MouseEvent<HTMLButtonElement>) => {
+    stop(e);
+    e.currentTarget.blur();
+    if (!canSend || !pid || chosen.length === 0 || state !== "ready") return;
+    setState("sending");
+    sendMessageAction(pid, fixPrPrompt(chosen)).then(
       () => {
+        // The next problems start fully checked again.
         setOpen(false);
-        setSent(true);
-        setTimeout(() => setSent(false), 2000);
+        setSkipped(new Set());
+        setState("sent");
+        setTimeout(() => setState("ready"), 2000);
       },
-      (err) => console.error("Fix PR prompt failed:", err),
+      (err) => {
+        setState("ready");
+        console.error("Fix PR prompt failed:", err);
+      },
     );
   };
   const toggle = (id: string) =>
@@ -53,19 +62,19 @@ export function FixPrButton({
       ? "bg-red-500/10 border-red-500/25 text-red-300"
       : "bg-amber-500/10 border-amber-500/25 text-amber-300";
   const hover = canSend ? "cursor-pointer hover:bg-white/6" : "cursor-default";
-  const tip = sent
-    ? "Fix prompt sent"
-    : `Ask the session to ${describe(items)}${canSend ? "" : " · available when the session is idle"}`;
+  const tip =
+    state === "sent"
+      ? "Fix prompt sent"
+      : chosen.length === 0
+        ? "Nothing checked: open the list to choose what to fix"
+        : `Ask the session: ${describe(chosen)}${canSend ? "" : " · available when the session is idle"}`;
 
   return (
     <>
       <span className={`inline-flex items-stretch rounded-sm border text-[11px] ${tone}`}>
         <button
           type="button"
-          onClick={(e) => {
-            stop(e);
-            send(items);
-          }}
+          onClick={send}
           data-tip={tip}
           className={`has-tooltip inline-flex items-center gap-1 px-1.5 py-0.5 rounded-l-sm transition ${hover}`}
         >
@@ -110,7 +119,7 @@ export function FixPrButton({
           ))}
           <button
             type="button"
-            onClick={() => send(chosen)}
+            onClick={send}
             className={`self-end mt-1 px-2 py-0.5 rounded-sm border transition ${
               canSend && chosen.length > 0
                 ? "border-amber-500/30 bg-amber-500/10 text-amber-300 cursor-pointer hover:bg-amber-500/20"

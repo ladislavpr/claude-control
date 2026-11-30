@@ -25,27 +25,28 @@ const items = (...statuses: PrStatus[]) =>
   prFixItems(statuses.map((status) => ({ url: status.url, label: status.url.slice(-6), status })));
 
 describe("canTakePrompt", () => {
-  it("is true only for a live session that waits for the user", () => {
+  it("is true only for a live session idle at its input", () => {
     expect(canTakePrompt(1, "idle")).toBe(true);
-    expect(canTakePrompt(1, "waiting")).toBe(true);
+    // A permission or question prompt is on screen: typing would answer it.
+    expect(canTakePrompt(1, "waiting")).toBe(false);
     expect(canTakePrompt(1, "working")).toBe(false);
     expect(canTakePrompt(null, "idle")).toBe(false);
   });
 });
 
 describe("commitPrompt", () => {
-  it("names the session's files and keeps it off the others", () => {
+  it("names the repo, its branch and the session's files, and keeps it off other sessions' work", () => {
     expect(commitPrompt(changes(["src/x.ts", "README.md"]))).toBe(
-      "Commit your uncommitted changes in /repos/a: src/x.ts, README.md.",
+      "Commit your uncommitted changes in /repos/a (branch feature): src/x.ts, README.md.",
     );
-    expect(commitPrompt(changes(["x.ts"], 2))).toBe(
-      "Commit your uncommitted changes in /repos/a: x.ts. Leave the other uncommitted files there alone: you did not edit them.",
+    expect(commitPrompt({ ...changes(["x.ts"], 2), branch: null })).toBe(
+      "Commit your uncommitted changes in /repos/a: x.ts. Other uncommitted changes there may belong to other sessions: leave them alone, except files your own commands generated for these changes (such as a lockfile).",
     );
   });
 
-  it("lists at most 15 files, counting the rest", () => {
-    const files = Array.from({ length: 17 }, (_, i) => `f${i}.ts`);
-    expect(commitPrompt(changes(files))).toMatch(/f14\.ts and 2 more\.$/);
+  it("names every file, so the session never has to guess which are its own", () => {
+    const files = Array.from({ length: 40 }, (_, i) => `f${i}.ts`);
+    expect(commitPrompt(changes(files))).toMatch(/f38\.ts, f39\.ts\.$/);
   });
 });
 

@@ -30,15 +30,37 @@ describe("scanTranscript", () => {
     ).toEqual(["/repos/a/src", "/repos/b"]);
   });
 
-  it("records the edited files themselves, most recent edit first", () => {
+  it("records the edited files, each with when its last successful edit finished", () => {
     expect(
       scan([
         toolUse("1", "Edit", { file_path: "/repos/a/src/x.ts" }, at(1)),
-        toolUse("2", "NotebookEdit", { notebook_path: "/repos/b/n.ipynb" }, at(2)),
-        toolUse("3", "Edit", { file_path: "/repos/a/src/x.ts" }, at(3)),
-        toolUse("4", "Read", { file_path: "/repos/a/read.ts" }, at(4)),
+        toolResult("1", "ok", at(2)),
+        toolUse("2", "NotebookEdit", { notebook_path: "/repos/b/n.ipynb" }, at(3)),
+        toolResult("2", "ok", at(4)),
+        toolUse("3", "Edit", { file_path: "/repos/a/src/x.ts" }, at(5)),
+        toolResult("3", "ok", at(6)),
+        toolUse("4", "Read", { file_path: "/repos/a/read.ts" }, at(7)),
+        toolResult("4", "ok", at(8)),
       ]).editedFiles,
-    ).toEqual(["/repos/a/src/x.ts", "/repos/b/n.ipynb"]);
+    ).toEqual([
+      { path: "/repos/a/src/x.ts", at: Date.parse(at(6).timestamp) },
+      { path: "/repos/b/n.ipynb", at: Date.parse(at(4).timestamp) },
+    ]);
+  });
+
+  it("does not count an edit that was rejected, failed or has no output yet", () => {
+    const rejected = line(
+      "user",
+      { type: "tool_result", tool_use_id: "1", content: "The user doesn't want to proceed", is_error: true },
+      at(2),
+    );
+    expect(
+      scan([
+        toolUse("1", "Edit", { file_path: "/repos/a/x.ts" }, at(1)),
+        rejected,
+        toolUse("2", "Write", { file_path: "/repos/a/y.ts" }, at(3)),
+      ]).editedFiles,
+    ).toEqual([]);
   });
 
   it("ignores reads and plain commands: only changes count", () => {

@@ -55,7 +55,8 @@ export async function getRepoRoot(dir: string): Promise<string | null> {
 export async function getGitSummary(cwd: string): Promise<GitSummary | null> {
   const [branch, porcelain, shortStat] = await Promise.all([
     gitCommand(["rev-parse", "--abbrev-ref", "HEAD"], cwd),
-    gitCommand(["status", "--porcelain"], cwd),
+    // No index refresh (and so no .git/index.lock), which could fail a session's own git commit.
+    gitCommand(["--no-optional-locks", "status", "--porcelain"], cwd),
     gitCommand(["diff", "--shortstat"], cwd),
   ]);
 
@@ -159,13 +160,15 @@ export async function getMainWorktreePath(cwd: string): Promise<string | null> {
 }
 
 /**
- * The files of a repo with uncommitted changes (modified, staged or untracked), as absolute
- * paths, or null when git fails. `root` is the repo's (or worktree's) top-level directory.
+ * The uncommitted changes of a repo (modified, staged or untracked files) as absolute paths, or
+ * null when git fails. An untracked directory is one entry ending in "/", as git lists it.
+ * `root` is the repo's (or worktree's) top-level directory.
  */
 export async function getChangedFiles(root: string): Promise<string[] | null> {
   try {
     // -z: raw paths (no quoting) and NUL-separated; status lines start with a space, so no trim.
-    const { stdout } = await execFileAsync("git", ["status", "--porcelain", "-z", "--untracked-files=all"], {
+    // --no-optional-locks: polling must not take .git/index.lock from a session's own git calls.
+    const { stdout } = await execFileAsync("git", ["--no-optional-locks", "status", "--porcelain", "-z"], {
       cwd: root,
       timeout: GIT_TIMEOUT_MS,
       maxBuffer: 16 * 1024 * 1024,
@@ -176,8 +179,8 @@ export async function getChangedFiles(root: string): Promise<string[] | null> {
       const entry = entries[i];
       if (entry.length < 4) continue;
       files.push(join(root, entry.slice(3)));
-      // A rename or copy is followed by the path it came from.
-      if (entry[0] === "R" || entry[0] === "C") i++;
+      // A rename or copy (staged or not) is followed by the path it came from.
+      if (/[RC]/.test(entry.slice(0, 2))) i++;
     }
     return files;
   } catch {
