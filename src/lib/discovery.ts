@@ -129,7 +129,11 @@ async function buildSession(
   }
 
   const resolvedBranch = git?.branch ?? branch;
-  const { prUrls, otherRepos } = await resolveSessionPrs(work, info.workingDirectory, resolvedBranch ?? null);
+  const { prUrls, otherRepos, unsubmittedBranches } = await resolveSessionPrs(
+    work,
+    info.workingDirectory,
+    resolvedBranch ?? null,
+  );
 
   const isWorktree = mainWorktreePath !== null && mainWorktreePath !== info.workingDirectory;
   const parentRepo = isWorktree ? mainWorktreePath : null;
@@ -173,6 +177,7 @@ async function buildSession(
     prUrl: prUrls[0] ?? null,
     prUrls,
     otherRepos,
+    unsubmittedBranches,
     orphaned: recentActivity ? false : orphaned,
     tmuxSession,
   };

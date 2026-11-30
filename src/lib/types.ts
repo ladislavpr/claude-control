@@ -34,6 +34,11 @@ export interface ClaudeSession {
   prUrls: string[];
   /** Repos the session changed besides the one of its working directory. */
   otherRepos: RepoRef[];
+  /**
+   * Branches the session works on with commits no open PR contains: no PR yet, commits after a
+   * merged or closed PR, or commits not pushed to an open PR.
+   */
+  unsubmittedBranches: RepoRef[];
   orphaned: boolean;
   tmuxSession: string | null;
 }

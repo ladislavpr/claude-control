@@ -87,49 +87,67 @@ export async function getGitDiff(cwd: string): Promise<string | null> {
   return diff || null;
 }
 
-// Cache: branch → { url, timestamp }
-const prUrlCache = new Map<string, { url: string | null; ts: number }>();
-const PR_URL_TTL_MS = 60_000; // 60s for known PR URLs
+/** The latest pull request whose head is a branch. */
+export interface BranchPr {
+  url: string;
+  state: "OPEN" | "MERGED" | "CLOSED";
+  /** The commit the PR's head points to on GitHub. */
+  headOid: string;
+}
+
+// Cache: repo + branch → { pr, timestamp }
+const branchPrCache = new Map<string, { pr: BranchPr | null; ts: number }>();
+const PR_URL_TTL_MS = 60_000; // 60s for known PRs
 const PR_URL_NULL_TTL_MS = 30_000; // 30s for "no PR" results
 
-export async function getPrUrl(cwd: string, branch: string): Promise<string | null> {
+export async function getBranchPr(cwd: string, branch: string): Promise<BranchPr | null> {
   const cacheKey = `${cwd}::${branch}`;
   const now = Date.now();
-  for (const [key, entry] of prUrlCache) {
-    const ttl = entry.url ? PR_URL_TTL_MS : PR_URL_NULL_TTL_MS;
-    if (now - entry.ts >= ttl) prUrlCache.delete(key);
+  for (const [key, entry] of branchPrCache) {
+    const ttl = entry.pr ? PR_URL_TTL_MS : PR_URL_NULL_TTL_MS;
+    if (now - entry.ts >= ttl) branchPrCache.delete(key);
   }
 
-  const cached = prUrlCache.get(cacheKey);
-  if (cached) return cached.url;
+  const cached = branchPrCache.get(cacheKey);
+  if (cached) return cached.pr;
 
   // Overlapping polls (and sessions in the same repo) share one `gh` call per branch.
-  const running = prUrlInflight.get(cacheKey);
+  const running = branchPrInflight.get(cacheKey);
   if (running) return running;
-  const lookup = lookUpPrUrl(cwd, branch, cacheKey).finally(() => prUrlInflight.delete(cacheKey));
-  prUrlInflight.set(cacheKey, lookup);
+  const lookup = lookUpBranchPr(cwd, branch, cacheKey).finally(() => branchPrInflight.delete(cacheKey));
+  branchPrInflight.set(cacheKey, lookup);
   return lookup;
 }
 
-const prUrlInflight = new Map<string, Promise<string | null>>();
+const branchPrInflight = new Map<string, Promise<BranchPr | null>>();
 
-async function lookUpPrUrl(cwd: string, branch: string, cacheKey: string): Promise<string | null> {
+async function lookUpBranchPr(cwd: string, branch: string, cacheKey: string): Promise<BranchPr | null> {
   try {
     // Use `gh pr list --head` instead of `gh pr view` because the latter
     // interprets numeric branch names (e.g. "36") as PR numbers.
     // `--state all` so merged/closed PRs still surface their status badge.
     const { stdout } = await execFileAsync(
       "gh",
-      ["pr", "list", "--head", branch, "--json", "url", "--jq", ".[0].url", "--state", "all", "--limit", "1"],
+      ["pr", "list", "--head", branch, "--json", "url,state,headRefOid", "--state", "all", "--limit", "1"],
       { cwd, timeout: 5000 },
     );
-    const url = stdout.trim() || null;
-    prUrlCache.set(cacheKey, { url, ts: Date.now() });
-    return url;
+    const [found] = JSON.parse(stdout) as { url: string; state: BranchPr["state"]; headRefOid: string }[];
+    const pr = found ? { url: found.url, state: found.state, headOid: found.headRefOid } : null;
+    branchPrCache.set(cacheKey, { pr, ts: Date.now() });
+    return pr;
   } catch {
-    prUrlCache.set(cacheKey, { url: null, ts: Date.now() });
+    branchPrCache.set(cacheKey, { pr: null, ts: Date.now() });
     return null;
   }
+}
+
+/**
+ * How many commits of `branch` are not in `ref` (`git rev-list --count ref..branch`), or null when
+ * git cannot tell (a ref missing locally, e.g. a PR head pushed from another clone).
+ */
+export async function countCommitsNotIn(cwd: string, branch: string, ref: string): Promise<number | null> {
+  const count = await gitCommand(["rev-list", "--count", `${ref}..${branch}`], cwd);
+  return count === "" ? null : Number(count);
 }
 
 export async function getMainWorktreePath(cwd: string): Promise<string | null> {

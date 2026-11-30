@@ -329,7 +329,7 @@ export function SessionCard({
               pid={session.pid}
               targetScreen={targetScreen}
               status={displayStatus}
-              prUrl={session.prUrl}
+              unsubmittedBranches={session.unsubmittedBranches}
               orphaned={session.orphaned}
               tmuxSession={session.tmuxSession}
               onCleanup={canCleanup ? handleCleanup : undefined}

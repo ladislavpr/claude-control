@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { useSettings } from "@/hooks/useSettings";
-import { openUrl } from "@/lib/actions";
+import type { RepoRef } from "@/lib/types";
 
 const iconBtnClass =
   "flex items-center justify-center h-8 rounded-lg bg-white/4 hover:bg-white/10 border border-white/7 hover:border-white/15 text-zinc-500 hover:text-zinc-200 transition-all duration-150";
@@ -40,7 +40,7 @@ export function QuickActions({
   pid,
   targetScreen,
   status,
-  prUrl,
+  unsubmittedBranches = [],
   orphaned,
   tmuxSession,
   onCleanup,
@@ -49,7 +49,8 @@ export function QuickActions({
   pid?: number | null;
   targetScreen?: number | null;
   status?: string;
-  prUrl?: string | null;
+  /** Branches with commits no open PR contains: they light up the Create PR button. */
+  unsubmittedBranches?: RepoRef[];
   orphaned?: boolean;
   tmuxSession?: string | null;
   onCleanup?: (e: React.MouseEvent) => void;
@@ -142,32 +143,24 @@ export function QuickActions({
     setTimeout(() => setPrSending(false), 2000);
   };
 
-  const openPrUrl = (e: React.MouseEvent) => {
-    e.preventDefault();
-    e.stopPropagation();
-    if (prUrl) openUrl(prUrl);
-  };
-
   const showPRButton = pid && (status === "idle" || status === "waiting");
+  // The PR badges open existing PRs; this button only asks the session to create one. It is
+  // green while some branch has commits that no open PR contains.
+  const prNeeded = unsubmittedBranches.length > 0;
+  const prTip = prNeeded
+    ? `Create PR · ${unsubmittedBranches.map((b) => `${b.name}@${b.branch}`).join(", ")} has commits not in an open PR`
+    : "Create PR";
 
   return (
     <div className="flex items-center gap-1.5 w-full">
-      {/* PR button: grey to send /create-pr, green if PR exists (links to it) */}
-      {prUrl ? (
-        <IconButton
-          onClick={openPrUrl}
-          tip="Open pull request"
-          className="flex-1 flex items-center justify-center h-8 rounded-lg bg-emerald-500/10 hover:bg-emerald-500/22 border border-emerald-500/20 hover:border-emerald-500/40 text-emerald-400 hover:text-emerald-300 transition-all duration-150"
-        >
-          {prIcon}
-        </IconButton>
-      ) : showPRButton ? (
+      {/* PR button: sends the create-PR prompt; green when there are commits to put in a PR */}
+      {showPRButton ? (
         <IconButton
           onClick={sendCreatePR}
-          tip={prSending ? "Sent!" : "Create PR"}
+          tip={prSending ? "Sent!" : prTip}
           className={`flex-1 flex items-center justify-center h-8 rounded-lg border transition-all duration-150 ${
-            prSending
-              ? "bg-emerald-500/10 border-emerald-500/20 text-emerald-400"
+            prSending || prNeeded
+              ? "bg-emerald-500/10 hover:bg-emerald-500/22 border-emerald-500/20 hover:border-emerald-500/40 text-emerald-400 hover:text-emerald-300"
               : "bg-white/4 hover:bg-white/10 border-white/7 hover:border-white/15 text-zinc-500 hover:text-zinc-200"
           }`}
         >
