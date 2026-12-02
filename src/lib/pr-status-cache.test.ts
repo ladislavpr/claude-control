@@ -25,6 +25,7 @@ const status = (url: string, overrides: Partial<PrStatus> = {}): PrStatus => ({
   headOid: "abc",
   autoMerge: false,
   inMergeQueue: false,
+  draft: false,
   ...overrides,
 });
 

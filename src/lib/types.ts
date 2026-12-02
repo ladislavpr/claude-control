@@ -114,6 +114,8 @@ export interface PrStatus {
   autoMerge: boolean;
   /** The PR waits in the base branch's merge queue. */
   inMergeQueue: boolean;
+  /** A draft: not ready for review, and GitHub will not merge it. */
+  draft: boolean;
   /** Set when GitHub could not be read since this status went out of date: when it was read (epoch ms). */
   staleFrom?: number;
 }

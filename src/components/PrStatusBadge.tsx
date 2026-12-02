@@ -6,6 +6,7 @@ import { PrStatus } from "@/lib/types";
 function checksTooltip(pr: PrStatus): string {
   const parts: string[] = [];
 
+  if (pr.draft) parts.push("Draft: not ready for review");
   if (pr.inMergeQueue) parts.push("In the merge queue");
   else if (pr.autoMerge) parts.push("Auto-merge on: GitHub merges it once it can");
   if (pr.checksDetail) {
@@ -111,6 +112,25 @@ export function PrStatusBadge({ pr, label }: { pr: PrStatus; label?: string }) {
   }
 
   const items: React.ReactNode[] = [];
+
+  // A draft leads, with a dashed outline (see the button), as GitHub draws its draft icon
+  if (pr.draft) {
+    items.push(
+      <span key="draft" className="inline-flex items-center gap-1 text-zinc-400">
+        <svg
+          className="w-3 h-3"
+          fill="none"
+          viewBox="0 0 24 24"
+          stroke="currentColor"
+          strokeWidth={2}
+          strokeDasharray="3 3"
+        >
+          <circle cx="12" cy="12" r="8.5" />
+        </svg>
+        <span className="font-medium">Draft</span>
+      </span>,
+    );
+  }
 
   // On its way in: GitHub merges it on its own (see checksTooltip)
   if (pr.inMergeQueue || pr.autoMerge) {
@@ -222,7 +242,7 @@ export function PrStatusBadge({ pr, label }: { pr: PrStatus; label?: string }) {
     <button
       type="button"
       onClick={open}
-      className={`has-tooltip inline-flex items-center gap-1.5 px-2 py-1 rounded-md border text-[10px] cursor-pointer hover:ring-1 hover:ring-white/20 transition${dim} ${borderColors[color] || borderColors.zinc}`}
+      className={`has-tooltip inline-flex items-center gap-1.5 px-2 py-1 rounded-md border text-[10px] cursor-pointer hover:ring-1 hover:ring-white/20 transition${dim} ${pr.draft ? "border-dashed " : ""}${borderColors[color] || borderColors.zinc}`}
       data-tip={tip(checksTooltip(pr))}
     >
       {labelEl}

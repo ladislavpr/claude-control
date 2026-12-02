@@ -31,6 +31,7 @@ const pr = (overrides: Partial<PrStatus> = {}): PrStatus => ({
   headOid: "abc123",
   autoMerge: false,
   inMergeQueue: false,
+  draft: false,
   ...overrides,
 });
 const items = (...statuses: PrStatus[]) =>
@@ -134,6 +135,7 @@ describe("isReadyToMerge", () => {
   it("is false once auto-merge is set or the PR is queued: GitHub merges it on its own", () => {
     expect(isReadyToMerge(pr({ autoMerge: true }))).toBe(false);
     expect(isReadyToMerge(pr({ inMergeQueue: true }))).toBe(false);
+    expect(isReadyToMerge(pr({ draft: true }))).toBe(false);
   });
 
   it("is false for a stale status: GitHub could not be read since it went out of date", () => {

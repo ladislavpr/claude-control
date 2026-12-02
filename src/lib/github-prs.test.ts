@@ -14,6 +14,7 @@ const gqlPr = (
     reviewDecision: "APPROVED",
     headRefOid: "abc",
     isInMergeQueue: false,
+    isDraft: false,
     autoMergeRequest: null,
     comments: { totalCount: 3 },
     reviewThreads: { totalCount: 0, nodes: [] },
@@ -128,6 +129,14 @@ describe("toPrStatus", () => {
       headOid: "abc",
       autoMerge: true,
       inMergeQueue: true,
+      draft: false,
     });
+  });
+});
+
+describe("toPrStatus, draft", () => {
+  it("marks a draft PR", () => {
+    expect(toPrStatus(URL, gqlPr({ isDraft: true })).draft).toBe(true);
+    expect(toPrStatus(URL, gqlPr()).draft).toBe(false);
   });
 });

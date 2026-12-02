@@ -122,7 +122,8 @@ export function isReadyToMerge(status: PrStatus): boolean {
     status.reviewDecision !== "REVIEW_REQUIRED" &&
     status.unresolvedThreads === 0 &&
     !status.autoMerge &&
-    !status.inMergeQueue
+    !status.inMergeQueue &&
+    !status.draft
   );
 }
 

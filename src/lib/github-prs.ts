@@ -19,7 +19,7 @@ export function parsePrUrl(url: string): { owner: string; repo: string; number: 
 }
 
 const PR_FIELDS = `fragment Pr on PullRequest {
-  state mergeable mergeStateStatus reviewDecision headRefOid isInMergeQueue
+  state isDraft mergeable mergeStateStatus reviewDecision headRefOid isInMergeQueue
   autoMergeRequest { enabledAt }
   comments { totalCount }
   reviewThreads(first: 100) { totalCount nodes { isResolved } }
@@ -61,6 +61,7 @@ export interface GqlPr {
   reviewDecision: PrStatus["reviewDecision"];
   headRefOid: string | null;
   isInMergeQueue: boolean;
+  isDraft: boolean;
   autoMergeRequest: unknown;
   comments: { totalCount: number };
   reviewThreads: { totalCount: number; nodes: { isResolved: boolean }[] };
@@ -101,6 +102,7 @@ export function toPrStatus(url: string, pr: GqlPr): PrStatus {
     headOid: pr.headRefOid || null,
     autoMerge: !!pr.autoMergeRequest,
     inMergeQueue: !!pr.isInMergeQueue,
+    draft: !!pr.isDraft,
   };
 }
 
