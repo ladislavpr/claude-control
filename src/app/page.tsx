@@ -15,6 +15,7 @@ import { useRaiseSelectedSession } from "@/hooks/useRaiseSelectedSession";
 import { useSessions } from "@/hooks/useSessions";
 import { useSettings } from "@/hooks/useSettings";
 import { flattenGroupedSessions } from "@/lib/group-sessions";
+import { canTakePrompt, renameCommand } from "@/lib/next-actions";
 import { isSessionStale } from "@/lib/stale";
 import { SessionStatus, SummaryResult, ViewMode } from "@/lib/types";
 
@@ -71,10 +72,29 @@ export default function Dashboard() {
   const handleSaveMeta = useCallback(
     async (sessionId: string, updates: { title?: string; description?: string }) => {
       try {
+        // An idle session renames itself (/rename), so Claude Code and its terminal tab show the
+        // title too, and the card follows the session's title instead of a local one. A busy or
+        // ended session cannot take the command: the title is kept here only.
+        const session = sessions.find((s) => s.id === sessionId);
+        const rename = updates.title !== session?.taskSummary?.title ? renameCommand(updates.title) : null;
+        let renamed = false;
+        if (rename && session && canTakePrompt(session.pid, session.status)) {
+          const res = await fetch("/api/actions/open", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              action: "send-message",
+              path: session.workingDirectory,
+              pid: session.pid,
+              message: rename,
+            }),
+          });
+          renamed = res.ok;
+        }
         await fetch(`/api/sessions/${sessionId}/meta`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify(updates),
+          body: JSON.stringify(renamed ? { ...updates, title: null } : updates),
         });
         setEditingSessionId(null);
         refresh();
@@ -82,7 +102,7 @@ export default function Dashboard() {
         console.error("Failed to save session meta:", err);
       }
     },
-    [refresh],
+    [refresh, sessions],
   );
 
   const handleCancelEdit = useCallback(() => {

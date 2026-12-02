@@ -12,6 +12,7 @@ import { pruneSessionWork, readSessionWork } from "./session-work";
 import { type RegistryEntry, readSessionRegistry, sessionPids } from "./session-registry";
 import {
   extractAiTitle,
+  extractCustomTitle,
   extractBranch,
   extractPreview,
   extractSessionId,
@@ -72,6 +73,8 @@ let pidTmuxSession = new Map<number, string>();
 // Last AI title seen per session id. Only the transcript tail is read on each poll, and a long run
 // of tool calls can push the latest `ai-title` line out of it; keep showing the last one meanwhile.
 const lastAiTitles = new Map<string, string>();
+// Last `/rename` title seen per session id, kept the same way.
+const lastCustomTitles = new Map<string, string>();
 
 async function buildSession(
   info: ProcessInfo,
@@ -125,7 +128,10 @@ async function buildSession(
     pendingToolUse = hasPendingToolUse(lines);
     const aiTitle = extractAiTitle(lines) ?? lastAiTitles.get(sessionId) ?? null;
     if (aiTitle) lastAiTitles.set(sessionId, aiTitle);
-    taskSummary = withAiTitle(extractTaskSummary(headLines), aiTitle);
+    const customTitle = extractCustomTitle(lines) ?? lastCustomTitles.get(sessionId) ?? null;
+    if (customTitle) lastCustomTitles.set(sessionId, customTitle);
+    // A `/rename` title wins, as in Claude Code's own tab title.
+    taskSummary = withAiTitle(extractTaskSummary(headLines), customTitle ?? aiTitle);
     if (mtime) lastActivity = mtime.toISOString();
   }
 
@@ -271,6 +277,9 @@ export async function discoverSessions(): Promise<ClaudeSession[]> {
   const liveIds = new Set(sessions.map((s) => s.id));
   for (const id of lastAiTitles.keys()) {
     if (!liveIds.has(id)) lastAiTitles.delete(id);
+  }
+  for (const id of lastCustomTitles.keys()) {
+    if (!liveIds.has(id)) lastCustomTitles.delete(id);
   }
   pruneSessionWork(new Set(sessions.flatMap((s) => (s.jsonlPath ? [s.jsonlPath] : []))));
 

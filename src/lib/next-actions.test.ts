@@ -7,6 +7,7 @@ import {
   isReadyToMerge,
   mergePrPrompt,
   prFixItems,
+  renameCommand,
 } from "./next-actions";
 import type { PrStatus, RepoChanges } from "./types";
 
@@ -163,5 +164,17 @@ describe("fixPrPrompt", () => {
     expect(fixPrPrompt(found.slice(0, 1))).toBe(
       "Please work on this pull request. https://github.com/acme/a/pull/1: fix the failing checks. Push when done.",
     );
+  });
+});
+
+describe("renameCommand", () => {
+  it("types the title as one line", () => {
+    expect(renameCommand("Close button (ORB-1)")).toBe("/rename Close button (ORB-1)");
+    expect(renameCommand("  two\nlines \t here ")).toBe("/rename two lines here");
+  });
+
+  it("has nothing to type for no title", () => {
+    expect(renameCommand(undefined)).toBeNull();
+    expect(renameCommand(" \n ")).toBeNull();
   });
 });

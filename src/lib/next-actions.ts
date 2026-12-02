@@ -5,6 +5,15 @@ import type { PrStatus, RepoChanges } from "./types";
  * click. Every prompt is a single line, because it is typed into the session's terminal.
  */
 
+/**
+ * The `/rename` that gives a session a new title in Claude Code (its terminal tab title too), or
+ * null for no title. On one line, since it is typed in: line breaks and runs of spaces become one.
+ */
+export function renameCommand(title: string | undefined): string | null {
+  const clean = title?.replace(/\s+/g, " ").trim();
+  return clean ? `/rename ${clean}` : null;
+}
+
 /** Files named in a tooltip; the rest are counted. (A prompt names them all.) */
 const MAX_TIP_FILES = 5;
 

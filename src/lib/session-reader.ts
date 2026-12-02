@@ -19,6 +19,8 @@ interface JsonlLine {
   timestamp?: string;
   /** Set on `ai-title` lines: the session title Claude Code generates (also its terminal tab title). */
   aiTitle?: string;
+  /** Set on `custom-title` lines: the title given with `/rename`, shown instead of the AI title. */
+  customTitle?: string;
   message?: {
     role?: string;
     stop_reason?: string;
@@ -451,9 +453,23 @@ export function isAskingForInput(lines: JsonlLine[]): boolean {
  * @returns The title, or null when none of the lines carries one
  */
 export function extractAiTitle(lines: JsonlLine[]): string | null {
+  return newestTitle(lines, "ai-title", "aiTitle");
+}
+
+/**
+ * The latest title the session was given with `/rename`. Claude Code shows it instead of the
+ * generated title (in the terminal tab too), and writes it again now and then, so the tail keeps it.
+ * @param lines - Transcript lines, oldest first (usually the tail)
+ * @returns The title, or null when none of the lines carries one
+ */
+export function extractCustomTitle(lines: JsonlLine[]): string | null {
+  return newestTitle(lines, "custom-title", "customTitle");
+}
+
+function newestTitle(lines: JsonlLine[], type: string, field: "aiTitle" | "customTitle"): string | null {
   for (let i = lines.length - 1; i >= 0; i--) {
-    const { type, aiTitle } = lines[i];
-    if (type === "ai-title" && typeof aiTitle === "string" && aiTitle.trim()) return aiTitle.trim();
+    const title = lines[i][field];
+    if (lines[i].type === type && typeof title === "string" && title.trim()) return title.trim();
   }
   return null;
 }

@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   extractAiTitle,
+  extractCustomTitle,
   extractBranch,
   extractPreview,
   extractSessionId,
@@ -602,5 +603,25 @@ describe("withAiTitle", () => {
     };
     expect(withAiTitle(linear, "AI title")).toBe(linear);
     expect(withAiTitle(promptSummary, null)).toBe(promptSummary);
+  });
+});
+
+describe("extractCustomTitle", () => {
+  const customTitleLine = (customTitle: unknown) => ({ type: "custom-title", customTitle, sessionId: "s1" });
+
+  it("returns the newest /rename title, whatever AI titles came after it", () => {
+    const lines = [
+      customTitleLine("Old name"),
+      customTitleLine("Close button (ORB-1)"),
+      { type: "ai-title", aiTitle: "ORB-1 handoff", sessionId: "s1" },
+    ];
+    expect(extractCustomTitle(lines as never)).toBe("Close button (ORB-1)");
+  });
+
+  it("returns null without a custom-title line, and skips empty or non-string titles", () => {
+    expect(extractCustomTitle([{ type: "ai-title", aiTitle: "AI" }] as never)).toBeNull();
+    expect(extractCustomTitle([customTitleLine("Real"), customTitleLine(" "), customTitleLine(7)] as never)).toBe(
+      "Real",
+    );
   });
 });
