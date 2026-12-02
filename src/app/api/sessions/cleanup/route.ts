@@ -5,7 +5,7 @@ import { NextResponse } from "next/server";
 import { promisify } from "util";
 import { closeBrowserTab, closeGitGuiTab } from "@/lib/close-tabs";
 import { BROWSER_OPTIONS, GIT_GUI_OPTIONS, loadConfig } from "@/lib/config";
-import { isClaudeProcess } from "@/lib/process-utils";
+import { killClaudeProcess } from "@/lib/process-utils";
 import { buildProcessTree, closeSession, detectAllTmuxPanes, detectTerminal, TerminalInfo } from "@/lib/terminal";
 
 const execFileAsync = promisify(execFile);
@@ -14,23 +14,6 @@ interface CleanupRequest {
   pid: number | null;
   workingDirectory: string;
   prUrl?: string | null;
-}
-
-async function killProcess(pid: number): Promise<void> {
-  if (!(await isClaudeProcess(pid))) return;
-  try {
-    process.kill(pid, "SIGTERM");
-    // Give it a moment to exit gracefully
-    await new Promise((r) => setTimeout(r, 1000));
-    try {
-      process.kill(pid, 0); // Check if still alive
-      process.kill(pid, "SIGKILL"); // Force kill
-    } catch {
-      // Already dead — good
-    }
-  } catch {
-    // Process doesn't exist or already dead
-  }
 }
 
 async function findMainRepo(worktreeDir: string): Promise<string | null> {
@@ -135,7 +118,7 @@ export async function POST(request: Request) {
 
     // Step 1: Kill the Claude process
     if (pid) {
-      await killProcess(pid);
+      await killClaudeProcess(pid);
     }
 
     // Step 2: Remove the worktree

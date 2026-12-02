@@ -73,6 +73,23 @@ export async function isClaudeProcess(pid: number): Promise<boolean> {
 }
 
 /**
+ * End a claude process: SIGTERM, and SIGKILL if it still runs a second later. Returns false,
+ * killing nothing, when the PID is not a claude process (any more).
+ */
+export async function killClaudeProcess(pid: number): Promise<boolean> {
+  if (!(await isClaudeProcess(pid))) return false;
+  try {
+    process.kill(pid, "SIGTERM");
+    await new Promise((r) => setTimeout(r, 1000));
+    process.kill(pid, 0); // Throws once it has exited
+    process.kill(pid, "SIGKILL");
+  } catch {
+    // Exited
+  }
+  return true;
+}
+
+/**
  * Build ProcessInfo for all given PIDs using the process tree + one lsof call.
  * The tree (from buildProcessTree) provides comm and %cpu; lsof provides cwds.
  * Since findClaudePidsFromTree already filters by `comm === "claude"`, the
