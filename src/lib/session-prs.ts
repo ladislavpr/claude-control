@@ -4,7 +4,7 @@ import type { SessionWork } from "./session-work";
 import type { RepoRef } from "./types";
 
 const MAX_REPOS = 4;
-/** A sanity bound: every PR costs two `gh` calls per status poll (merged and closed ones less often). */
+/** A sanity bound on the badges of one card (all PRs are read in one GraphQL query per poll). */
 const MAX_PRS = 12;
 /** Branches that are never a pull request's head. */
 const BASE_BRANCHES = new Set(["main", "master", "HEAD", "develop", "development"]);

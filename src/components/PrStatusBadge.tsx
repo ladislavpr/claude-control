@@ -6,6 +6,8 @@ import { PrStatus } from "@/lib/types";
 function checksTooltip(pr: PrStatus): string {
   const parts: string[] = [];
 
+  if (pr.inMergeQueue) parts.push("In the merge queue");
+  else if (pr.autoMerge) parts.push("Auto-merge on: GitHub merges it once it can");
   if (pr.checksDetail) {
     const d = pr.checksDetail;
     if (pr.checks === "passing") parts.push(`${d.total} checks passing`);
@@ -21,8 +23,6 @@ function checksTooltip(pr: PrStatus): string {
   if (pr.mergeStateStatus === "BEHIND") parts.push("Behind base branch");
   if (pr.mergeable === "CONFLICTING") parts.push("Has conflicts");
   if (pr.mergeStateStatus === "BLOCKED") parts.push("Merge blocked");
-  if (pr.inMergeQueue) parts.unshift("In the merge queue");
-  else if (pr.autoMerge) parts.unshift("Auto-merge on: GitHub merges it once it can");
 
   if (pr.state === "MERGED") return "PR merged";
   if (pr.state === "CLOSED") return "PR closed";
@@ -48,7 +48,13 @@ export function prLabel(url: string): string {
 
 /** `label` names the PR (see prLabel), for a session with PRs in several repos. */
 export function PrStatusBadge({ pr, label }: { pr: PrStatus; label?: string }) {
-  const tip = (text: string) => (label ? `${label} · ${text}` : text);
+  // A stale status is shown dimmed, with its age: GitHub could not be read since it went out of date.
+  const stale =
+    pr.staleFrom !== undefined
+      ? `GitHub could not be read: as of ${new Date(pr.staleFrom).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })} · `
+      : "";
+  const dim = stale ? " opacity-50" : "";
+  const tip = (text: string) => (label ? `${label} · ${stale}${text}` : `${stale}${text}`);
   const labelEl = label && <span className="font-mono text-zinc-400">{label}</span>;
   // Opens the PR; the click must not also (de)select the card around the badge.
   const open = (e: React.MouseEvent) => {
@@ -71,7 +77,7 @@ export function PrStatusBadge({ pr, label }: { pr: PrStatus; label?: string }) {
       <button
         type="button"
         onClick={open}
-        className={`has-tooltip inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[10px] cursor-pointer hover:ring-1 hover:ring-white/20 transition ${borderColors.purple}`}
+        className={`has-tooltip inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[10px] cursor-pointer hover:ring-1 hover:ring-white/20 transition${dim} ${borderColors.purple}`}
         data-tip={tip("PR merged")}
       >
         {labelEl}
@@ -92,7 +98,7 @@ export function PrStatusBadge({ pr, label }: { pr: PrStatus; label?: string }) {
       <button
         type="button"
         onClick={open}
-        className={`has-tooltip inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[10px] cursor-pointer hover:ring-1 hover:ring-white/20 transition ${borderColors.red}`}
+        className={`has-tooltip inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[10px] cursor-pointer hover:ring-1 hover:ring-white/20 transition${dim} ${borderColors.red}`}
         data-tip={tip("PR closed")}
       >
         {labelEl}
@@ -216,7 +222,7 @@ export function PrStatusBadge({ pr, label }: { pr: PrStatus; label?: string }) {
     <button
       type="button"
       onClick={open}
-      className={`has-tooltip inline-flex items-center gap-1.5 px-2 py-1 rounded-md border text-[10px] cursor-pointer hover:ring-1 hover:ring-white/20 transition ${borderColors[color] || borderColors.zinc}`}
+      className={`has-tooltip inline-flex items-center gap-1.5 px-2 py-1 rounded-md border text-[10px] cursor-pointer hover:ring-1 hover:ring-white/20 transition${dim} ${borderColors[color] || borderColors.zinc}`}
       data-tip={tip(checksTooltip(pr))}
     >
       {labelEl}

@@ -74,13 +74,14 @@ describe("changesTip", () => {
 });
 
 describe("prFixItems", () => {
-  it("lists nothing for a healthy, merged, closed or queued PR", () => {
+  it("lists nothing for a healthy, merged, closed, queued or stale PR", () => {
     expect(
       items(
         pr(),
         pr({ state: "MERGED", checks: "failing" }),
         pr({ state: "CLOSED", unresolvedThreads: 2 }),
         pr({ inMergeQueue: true, mergeStateStatus: "BEHIND", checks: "failing" }),
+        pr({ staleFrom: 1, checks: "failing" }),
       ),
     ).toEqual([]);
   });
@@ -132,6 +133,10 @@ describe("isReadyToMerge", () => {
   it("is false once auto-merge is set or the PR is queued: GitHub merges it on its own", () => {
     expect(isReadyToMerge(pr({ autoMerge: true }))).toBe(false);
     expect(isReadyToMerge(pr({ inMergeQueue: true }))).toBe(false);
+  });
+
+  it("is false for a stale status: GitHub could not be read since it went out of date", () => {
+    expect(isReadyToMerge(pr({ staleFrom: 1 }))).toBe(false);
   });
 });
 

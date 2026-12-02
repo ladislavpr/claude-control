@@ -105,8 +105,11 @@ export function SessionCard({
   const canSend = canTakePrompt(session.pid, displayStatus);
   const changesIn = (path: string) => session.uncommitted.find((c) => c.path === path);
   const ownRepoChanges = session.uncommitted.find((c) => !session.otherRepos.some((r) => r.path === c.path));
-  // Every open PR gets a badge; older merged or closed ones fold into one chip.
-  const { shown: shownPrs, hidden: hiddenPrs } = splitCardPrs(prs);
+  // Every open PR gets a badge; older merged or closed ones fold into one chip, until it is clicked.
+  const [allPrsShown, setAllPrsShown] = useState(false);
+  const split = splitCardPrs(prs);
+  const shownPrs = allPrsShown ? prs : split.shown;
+  const hiddenPrs = allPrsShown ? [] : split.hidden;
 
   const canCleanup =
     session.isWorktree && (displayStatus === "idle" || displayStatus === "waiting" || displayStatus === "finished");
@@ -247,14 +250,20 @@ export function SessionCard({
                 </Fragment>
               ))}
               {hiddenPrs.length > 0 && (
-                <span
-                  className="has-tooltip px-1.5 py-1 rounded-md border border-white/8 bg-white/3 text-[10px] text-zinc-500 font-mono"
-                  data-tip={hiddenPrs
+                <button
+                  type="button"
+                  onClick={(e) => {
+                    // The chip sits on the card: the click must not also (de)select it.
+                    e.stopPropagation();
+                    setAllPrsShown(true);
+                  }}
+                  className="has-tooltip px-1.5 py-1 rounded-md border border-white/8 bg-white/3 text-[10px] text-zinc-500 font-mono cursor-pointer hover:text-zinc-300 hover:bg-white/6 transition"
+                  data-tip={`${hiddenPrs
                     .map(({ url, status }) => `${prLabel(url)} ${status.state === "MERGED" ? "merged" : "closed"}`)
-                    .join(" · ")}
+                    .join(" · ")} · click to show them`}
                 >
-                  +{hiddenPrs.length} {hiddenPrs.every((p) => p.status.state === "MERGED") ? "merged" : "done"}
-                </span>
+                  +{hiddenPrs.length} {hiddenPrs.every((p) => p.status.state === "MERGED") ? "merged" : "more"}
+                </button>
               )}
               <FixPrButton prs={prs} pid={session.pid} canSend={canSend} />
             </div>

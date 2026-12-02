@@ -69,8 +69,9 @@ export interface PrFixItem {
 export function prFixItems(prs: { url: string; label: string; status: PrStatus }[]): PrFixItem[] {
   const items: PrFixItem[] = [];
   for (const { url, label, status } of prs) {
-    // A push would drop a queued PR from the merge queue; one the queue rejects leaves it.
-    if (status.state !== "OPEN" || status.inMergeQueue) continue;
+    // A push would drop a queued PR from the merge queue (one the queue rejects leaves it), and a
+    // stale status may ask for fixes already made.
+    if (status.state !== "OPEN" || status.inMergeQueue || status.staleFrom !== undefined) continue;
     const add = (kind: string, task: string, blocking: boolean) =>
       items.push({ id: `${url}#${kind}`, url, label, task, blocking });
 
@@ -98,12 +99,13 @@ export function prFixItems(prs: { url: string; label: string; status: PrStatus }
  * hooks) only says nothing *required* blocks it: on a branch without protection that holds with
  * failing checks or changes requested. So it also needs no failing or pending checks, no review
  * asking for changes or still required, no unresolved threads, no auto-merge set and no place in
- * the merge queue.
+ * the merge queue, from a status read just now (a stale one may be out of date).
  * UNSTABLE (optional checks failing), blocked, behind, draft and unknown states are not ready.
  */
 export function isReadyToMerge(status: PrStatus): boolean {
   return (
     status.state === "OPEN" &&
+    status.staleFrom === undefined &&
     (status.mergeStateStatus === "CLEAN" || status.mergeStateStatus === "HAS_HOOKS") &&
     status.checks !== "failing" &&
     status.checks !== "pending" &&
