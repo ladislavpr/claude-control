@@ -1,9 +1,9 @@
-import { spawn } from "child_process";
+import { execFileSync, spawn } from "child_process";
 import { copyFile, mkdtemp, rm } from "fs/promises";
 import { tmpdir } from "os";
-import { join } from "path";
+import { basename, join } from "path";
 import { describe, expect, it } from "vitest";
-import { getBatchWorkingDirectories, isClaudeProcess, killClaudeProcess, parseLsofCwds } from "./process-utils";
+import { getBatchWorkingDirectories, killClaudeProcess, parseLsofCwds } from "./process-utils";
 
 const isAlive = (pid: number) => {
   try {
@@ -14,32 +14,56 @@ const isAlive = (pid: number) => {
   }
 };
 
+/** Runs `binary` under the name `name`, once ps shows it so (right after the fork it is still node). */
+async function spawnNamed(name: string, binary: string, args: string[]) {
+  const dir = await mkdtemp(join(tmpdir(), "kill-claude-"));
+  const path = join(dir, name);
+  await copyFile(binary, path);
+  const child = spawn(path, args);
+  const exited = new Promise<NodeJS.Signals | null>((resolve) => child.on("exit", (_code, signal) => resolve(signal)));
+  const comm = () =>
+    basename(
+      execFileSync("ps", ["-o", "comm=", "-p", String(child.pid)])
+        .toString()
+        .trim(),
+    );
+  for (let i = 0; i < 100 && comm() !== name; i++) await new Promise((r) => setTimeout(r, 20));
+  const cleanup = async () => {
+    child.kill("SIGKILL");
+    await rm(dir, { recursive: true, force: true });
+  };
+  return { pid: child.pid!, exited, cleanup };
+}
+
 describe.skipIf(process.platform !== "darwin")("killClaudeProcess (real processes)", () => {
   it("leaves a process that is not claude alone", async () => {
-    const child = spawn("sleep", ["30"]);
+    const other = await spawnNamed("sleep", "/bin/sleep", ["30"]);
     try {
-      expect(await killClaudeProcess(child.pid!)).toBe(false);
-      expect(isAlive(child.pid!)).toBe(true);
+      expect(await killClaudeProcess(other.pid)).toBe(false);
+      expect(isAlive(other.pid)).toBe(true);
     } finally {
-      child.kill("SIGKILL");
+      await other.cleanup();
     }
   });
 
   it("ends a claude process", async () => {
-    const dir = await mkdtemp(join(tmpdir(), "kill-claude-"));
-    const claude = join(dir, "claude");
-    await copyFile("/bin/sleep", claude);
-    const child = spawn(claude, ["30"]);
-    const exited = new Promise((resolve) => child.on("exit", resolve));
+    const claude = await spawnNamed("claude", "/bin/sleep", ["30"]);
     try {
-      // Until ps shows it under its own name: right after the fork it is still node.
-      for (let i = 0; i < 50 && !(await isClaudeProcess(child.pid!)); i++) await new Promise((r) => setTimeout(r, 20));
-
-      expect(await killClaudeProcess(child.pid!)).toBe(true);
-      await exited;
+      expect(await killClaudeProcess(claude.pid)).toBe(true);
+      // SIGTERM, or SIGKILL where the test runner leaves SIGTERM ignored for its children.
+      expect(await claude.exited).toMatch(/^SIG(TERM|KILL)$/);
     } finally {
-      child.kill("SIGKILL");
-      await rm(dir, { recursive: true, force: true });
+      await claude.cleanup();
+    }
+  });
+
+  it("ends a claude process that ignores SIGTERM with SIGKILL", async () => {
+    const claude = await spawnNamed("claude", "/bin/sh", ["-c", "trap '' TERM; while :; do sleep 0.2; done"]);
+    try {
+      expect(await killClaudeProcess(claude.pid)).toBe(true);
+      expect(await claude.exited).toBe("SIGKILL");
+    } finally {
+      await claude.cleanup();
     }
   });
 });

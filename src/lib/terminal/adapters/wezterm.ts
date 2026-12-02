@@ -133,14 +133,14 @@ export const weztermAdapter: TerminalAdapter = {
     await execFileAsync("osascript", ["-e", script], { timeout: OSASCRIPT_TIMEOUT_MS });
   },
 
-  async closeSession(info: TerminalInfo): Promise<void> {
+  async closeSession(info: TerminalInfo): Promise<boolean> {
     const pane = await findPaneByTty(info.tty);
-    if (pane) {
-      const bin = resolveWeztermBin();
-      await execFileAsync(bin, ["cli", "kill-pane", "--pane-id", String(pane.pane_id)], {
-        timeout: CLI_TIMEOUT_MS,
-      });
-    }
+    if (!pane) return false;
+    const bin = resolveWeztermBin();
+    await execFileAsync(bin, ["cli", "kill-pane", "--pane-id", String(pane.pane_id)], {
+      timeout: CLI_TIMEOUT_MS,
+    });
+    return true;
   },
 
   async createSession(command: string, opts: CreateSessionOpts): Promise<void> {

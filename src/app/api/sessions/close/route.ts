@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
-import { isClaudeProcess, killClaudeProcess } from "@/lib/process-utils";
-import { closeSession, resolveTerminal, type TerminalInfo } from "@/lib/terminal";
+import { killClaudeProcess } from "@/lib/process-utils";
+import { closeSessionTerminal, findSessionTerminal, type SessionTerminal } from "@/lib/session-terminal";
+import type { CloseResult } from "@/lib/types";
 
 /**
  * Ends a session and closes its terminal tab (in tmux, its pane). The worktree, branch and other
@@ -8,28 +9,33 @@ import { closeSession, resolveTerminal, type TerminalInfo } from "@/lib/terminal
  */
 export async function POST(request: Request) {
   try {
-    const { pid } = (await request.json()) as { pid: unknown };
-
-    if (!Number.isInteger(pid) || (pid as number) <= 0) {
+    let body: unknown;
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json({ error: "Invalid JSON" }, { status: 400 });
+    }
+    const pid = (body as { pid?: unknown } | null)?.pid;
+    if (typeof pid !== "number" || !Number.isInteger(pid) || pid <= 0) {
       return NextResponse.json({ error: "Missing or invalid pid" }, { status: 400 });
     }
-    if (!(await isClaudeProcess(pid as number))) {
-      return NextResponse.json({ error: "PID is not a claude process" }, { status: 403 });
-    }
 
-    // Found before the kill: detection needs the live process to find its TTY.
-    let terminal: TerminalInfo | null = null;
+    // Found while the session runs (detection needs its live process); this only reads.
+    let terminal: SessionTerminal | null = null;
     try {
-      terminal = await resolveTerminal(pid as number);
+      terminal = await findSessionTerminal(pid);
     } catch {
-      // The tab stays open; the session still ends.
+      // The session still ends; its tab stays.
     }
 
     // Ended first, so the terminal does not ask whether to close a tab with a running process.
-    await killClaudeProcess(pid as number);
-    if (terminal) await closeSession(terminal).catch(() => {});
+    if (!(await killClaudeProcess(pid))) {
+      return NextResponse.json({ error: "PID is not a claude process" }, { status: 403 });
+    }
+    const closed = terminal ? await closeSessionTerminal(terminal).catch(() => false) : false;
 
-    return NextResponse.json({ ok: true });
+    const result: CloseResult = { ok: true, terminal: !terminal ? "none" : closed ? "closed" : "left-open" };
+    return NextResponse.json(result);
   } catch (error: unknown) {
     const msg = error instanceof Error ? error.message : String(error);
     return NextResponse.json({ error: msg }, { status: 500 });

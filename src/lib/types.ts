@@ -151,3 +151,9 @@ export interface SessionSummary {
 
 /** A summary as the API returns it: the summary, or why there is none. */
 export type SummaryResult = SessionSummary | { error: string };
+
+/** /api/sessions/close: what happened to the session's terminal. Left open: something else runs there, or the terminal cannot close tabs. */
+export interface CloseResult {
+  ok: true;
+  terminal: "closed" | "left-open" | "none";
+}

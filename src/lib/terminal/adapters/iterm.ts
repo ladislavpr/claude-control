@@ -146,7 +146,7 @@ end tell`;
     await execFileAsync("osascript", ["-e", script], { timeout: OSASCRIPT_TIMEOUT_MS });
   },
 
-  async closeSession(info: TerminalInfo): Promise<void> {
+  async closeSession(info: TerminalInfo): Promise<boolean> {
     const safeTty = escapeForAppleScript(info.tty);
     const script = `tell application "iTerm"
   repeat with aWindow in windows
@@ -154,13 +154,15 @@ end tell`;
       repeat with aSession in sessions of aTab
         if tty of aSession is "${safeTty}" then
           close aSession
-          return
+          return "closed"
         end if
       end repeat
     end repeat
   end repeat
-end tell`;
-    await execFileAsync("osascript", ["-e", script], { timeout: OSASCRIPT_TIMEOUT_MS });
+end tell
+return "notfound"`;
+    const { stdout } = await execFileAsync("osascript", ["-e", script], { timeout: OSASCRIPT_TIMEOUT_MS });
+    return stdout.trim() === "closed";
   },
 
   async createSession(command: string, opts: CreateSessionOpts): Promise<void> {

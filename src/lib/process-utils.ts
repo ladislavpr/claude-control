@@ -81,10 +81,11 @@ export async function killClaudeProcess(pid: number): Promise<boolean> {
   try {
     process.kill(pid, "SIGTERM");
     await new Promise((r) => setTimeout(r, 1000));
-    process.kill(pid, 0); // Throws once it has exited
-    process.kill(pid, "SIGKILL");
-  } catch {
-    // Exited
+    // Still there, and still claude: a PID is not reused that fast, but checking costs nothing.
+    if (await isClaudeProcess(pid)) process.kill(pid, "SIGKILL");
+  } catch (error) {
+    // ESRCH: it has exited. Anything else (EPERM) means it was not ended.
+    if ((error as NodeJS.ErrnoException).code !== "ESRCH") throw error;
   }
   return true;
 }

@@ -33,6 +33,37 @@ function focusScript(ttyPath: string): string {
 end tell`;
 }
 
+/** Selects the tab of the tty and closes it with cmd-W; prints "closed", or "notfound" sending nothing. */
+export function closeScript(ttyPath: string): string {
+  const safeTty = escapeForAppleScript(ttyPath);
+  return `if application "Terminal" is not running then return "notfound"
+tell application "Terminal"
+  set found to false
+  repeat with aWindow in windows
+    repeat with aTab in tabs of aWindow
+      if tty of aTab is "${safeTty}" then
+        set selected tab of aWindow to aTab
+        set index of aWindow to 1
+        set found to true
+        exit repeat
+      end if
+    end repeat
+    if found then exit repeat
+  end repeat
+  if not found then return "notfound"
+  activate
+end tell
+delay ${APPLESCRIPT_FOCUS_DELAY_S}
+tell application "System Events"
+  if not (frontmost of process "Terminal") then return "notfound"
+end tell
+tell application "Terminal"
+  if tty of selected tab of front window is not "${safeTty}" then return "notfound"
+end tell
+${systemEventsScript("Terminal", `keystroke "w" using command down`)}
+return "closed"`;
+}
+
 export const terminalAppAdapter: TerminalAdapter = {
   async focus(info: TerminalInfo): Promise<void> {
     await execFileAsync("osascript", ["-e", focusScript(info.tty)], { timeout: OSASCRIPT_TIMEOUT_MS });
@@ -52,12 +83,14 @@ export const terminalAppAdapter: TerminalAdapter = {
     await execFileAsync("osascript", ["-e", script], { timeout: OSASCRIPT_TIMEOUT_MS });
   },
 
-  async closeSession(info: TerminalInfo): Promise<void> {
-    // Terminal.app's dictionary can't close individual tabs — select the tab
-    // first, then close it with cmd-W via System Events
-    const action = systemEventsScript("Terminal", `keystroke "w" using command down`);
-    const script = withFocusDelay(focusScript(info.tty), action, APPLESCRIPT_FOCUS_DELAY_S);
-    await execFileAsync("osascript", ["-e", script], { timeout: OSASCRIPT_TIMEOUT_MS });
+  async closeSession(info: TerminalInfo): Promise<boolean> {
+    // Terminal.app's dictionary can't close individual tabs: select the tab, then press cmd-W.
+    // The keystroke goes to whatever app is in front, so it is sent only once the session's tab
+    // was found and, right before it, Terminal is in front with that tab selected.
+    const { stdout } = await execFileAsync("osascript", ["-e", closeScript(info.tty)], {
+      timeout: OSASCRIPT_TIMEOUT_MS,
+    });
+    return stdout.trim() === "closed";
   },
 
   async createSession(command: string, opts: CreateSessionOpts): Promise<void> {

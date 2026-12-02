@@ -5,6 +5,8 @@ import { useSettings } from "@/hooks/useSettings";
 import { splitCardPrs } from "@/lib/card-prs";
 import { canTakePrompt, isReadyToMerge } from "@/lib/next-actions";
 import { ClaudeSession, PrStatus, SessionStatus, SummaryResult } from "@/lib/types";
+import { useTeardown } from "@/hooks/useTeardown";
+import { CloseSessionButton } from "./CloseSessionButton";
 import { CommitChip } from "./CommitChip";
 import { FixPrButton } from "./FixPrButton";
 import { GitSummary } from "./GitSummary";
@@ -16,8 +18,6 @@ import { QuickReply } from "./QuickReply";
 import { SessionSummaryView } from "./SessionSummaryView";
 import { StatusBadge } from "./StatusBadge";
 import { TaskSummaryView } from "./TaskSummaryView";
-
-type Teardown = "cleanup" | "close";
 
 function timeAgo(iso: string): string {
   const diff = Date.now() - new Date(iso).getTime();
@@ -100,8 +100,8 @@ export function SessionCard({
   const showQuickReply = session.status === "waiting" && session.pid && !isSuppressed;
   const displayStatus = isSuppressed ? (actedOn!.action === "reject" ? "idle" : "working") : session.status;
   const styles = cardStyles[displayStatus];
-  // Clean up (worktree sessions) and Close both end the session: each asks first, in a bar over the actions.
-  const [teardown, setTeardown] = useState<{ kind: Teardown; phase: "confirm" | "working" | "done" } | null>(null);
+  // Clean up asks in a bar over the actions, Close in its pill next to the status.
+  const { teardown, ask, confirm, cancel } = useTeardown(session);
   const { cleanupCloseTabs } = useSettings();
 
   // Suggested next actions (commit, fix or merge a PR) type a prompt: only while the session is idle.
@@ -117,69 +117,14 @@ export function SessionCard({
   const canCleanup =
     session.isWorktree && (displayStatus === "idle" || displayStatus === "waiting" || displayStatus === "finished");
 
-  // An orphaned session has its own Kill button, and no terminal tab to close.
+  // An orphaned session has its own Kill button.
   const canClose = !!session.pid && !session.orphaned;
-  const closeAsked = teardown?.kind === "close" && teardown.phase === "confirm";
-  const teardownText = {
-    cleanup: {
-      confirm: cleanupCloseTabs ? "Remove worktree, session, and related tabs?" : "Remove worktree and session?",
-      working: "Cleaning up...",
-      done: "Cleaned up",
-    },
-    close: {
-      confirm:
-        displayStatus === "working"
-          ? "Still working: end it and close its terminal?"
-          : "End the session and close its terminal?",
-      working: "Closing...",
-      done: "Closed",
-    },
-  };
-
-  function askTeardown(kind: Teardown) {
-    return (e: React.MouseEvent) => {
-      e.preventDefault();
-      e.stopPropagation();
-      setTeardown({ kind, phase: "confirm" });
-      // Unconfirmed, the bar goes away after 4 seconds.
-      setTimeout(() => setTeardown((t) => (t?.kind === kind && t.phase === "confirm" ? null : t)), 4000);
-    };
-  }
-
-  async function confirmTeardown(e: React.MouseEvent) {
-    e.preventDefault();
-    e.stopPropagation();
-    if (teardown?.phase !== "confirm") return;
-    const { kind } = teardown;
-    setTeardown({ kind, phase: "working" });
-    const [url, body] =
-      kind === "cleanup"
-        ? [
-            "/api/sessions/cleanup",
-            { pid: session.pid, workingDirectory: session.workingDirectory, prUrl: session.prUrl },
-          ]
-        : ["/api/sessions/close", { pid: session.pid }];
-    try {
-      const res = await fetch(url, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      });
-      setTeardown(res.ok ? { kind, phase: "done" } : null);
-    } catch {
-      setTeardown(null);
-    }
-  }
-
-  function cancelTeardown(e: React.MouseEvent) {
-    e.preventDefault();
-    e.stopPropagation();
-    setTeardown(null);
-  }
 
   if (teardown?.phase === "done") {
     return (
-      <div className="relative block rounded-xl border border-zinc-800/20 bg-[#0a0a0f]/40 p-5 card-fade-out">
+      <div
+        className={`relative block rounded-xl border border-zinc-800/20 bg-[#0a0a0f]/40 p-5 ${teardown.fades ? "card-fade-out" : ""}`}
+      >
         <div className="flex flex-col items-center justify-center py-8 text-zinc-600">
           <svg
             className="w-8 h-8 mb-2 text-emerald-500/50"
@@ -194,7 +139,7 @@ export function SessionCard({
               d="M9 12.75L11.25 15 15 9.75M21 12a9 9 0 11-18 0 9 9 0 0118 0z"
             />
           </svg>
-          <span className="text-sm">{teardownText[teardown.kind].done}</span>
+          <span className="text-sm">{teardown.doneText}</span>
         </div>
       </div>
     );
@@ -258,25 +203,12 @@ export function SessionCard({
             <div className="flex items-center gap-1.5 shrink-0">
               <StatusBadge status={displayStatus} orphaned={session.orphaned} stale={isStale} />
               {canClose && teardown?.phase !== "working" && (
-                // Asks in place: the first click turns it into "Close?", the second closes.
-                <button
-                  onClick={closeAsked ? confirmTeardown : askTeardown("close")}
-                  className={`has-tooltip inline-flex items-center justify-center gap-1 h-[22px] rounded-full text-[10px] font-semibold uppercase tracking-wider transition-all duration-150 ${
-                    closeAsked
-                      ? "px-2.5 text-red-300 bg-red-500/15 hover:bg-red-500/25"
-                      : "w-[22px] text-zinc-600 bg-white/4 hover:text-red-300 hover:bg-red-500/12"
-                  }`}
-                  data-tip={
-                    closeAsked
-                      ? `${teardownText.close.confirm} Click again to close.`
-                      : "Close the session and its terminal"
-                  }
-                >
-                  <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
-                    <path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" />
-                  </svg>
-                  {closeAsked && "Close?"}
-                </button>
+                <CloseSessionButton
+                  asked={teardown?.kind === "close" && teardown.phase === "confirm"}
+                  busy={displayStatus === "working"}
+                  onAsk={ask("close")}
+                  onConfirm={confirm}
+                />
               )}
             </div>
           </div>
@@ -390,15 +322,17 @@ export function SessionCard({
           {/* Confirmation bar — slides in over the actions */}
           {teardown?.phase === "confirm" && teardown.kind === "cleanup" ? (
             <div className="flex items-center gap-2 cleanup-slide-in">
-              <span className="text-xs text-zinc-400 flex-1">{teardownText[teardown.kind].confirm}</span>
+              <span className="text-xs text-zinc-400 flex-1">
+                {cleanupCloseTabs ? "Remove worktree, session, and related tabs?" : "Remove worktree and session?"}
+              </span>
               <button
-                onClick={cancelTeardown}
+                onClick={cancel}
                 className="px-3 py-1.5 rounded-lg text-xs text-zinc-500 hover:text-zinc-300 bg-white/4 hover:bg-white/8 border border-white/7 transition-colors"
               >
                 Cancel
               </button>
               <button
-                onClick={confirmTeardown}
+                onClick={confirm}
                 className="px-3 py-1.5 rounded-lg text-xs font-medium text-red-400 hover:text-red-300 bg-red-500/8 hover:bg-red-500/18 border border-red-500/15 hover:border-red-500/30 transition-colors"
               >
                 Confirm
@@ -407,7 +341,9 @@ export function SessionCard({
           ) : teardown?.phase === "working" ? (
             <div className="flex items-center justify-center gap-2 h-8">
               <span className="w-3.5 h-3.5 rounded-full border-2 border-zinc-700 border-t-zinc-400 animate-spin" />
-              <span className="text-xs text-zinc-500">{teardownText[teardown.kind].working}</span>
+              <span className="text-xs text-zinc-500">
+                {teardown.kind === "cleanup" ? "Cleaning up..." : "Closing..."}
+              </span>
             </div>
           ) : (
             /* Actions — full width */
@@ -419,7 +355,7 @@ export function SessionCard({
               unsubmittedBranches={session.unsubmittedBranches}
               orphaned={session.orphaned}
               tmuxSession={session.tmuxSession}
-              onCleanup={canCleanup ? askTeardown("cleanup") : undefined}
+              onCleanup={canCleanup ? ask("cleanup") : undefined}
             />
           )}
         </div>

@@ -206,11 +206,10 @@ export const kittyAdapter: TerminalAdapter = {
     await genericFallback.sendKeystroke(info, keystroke);
   },
 
-  async closeSession(info: TerminalInfo): Promise<void> {
+  async closeSession(info: TerminalInfo): Promise<boolean> {
     const windowId = await findKittyWindowId(info);
-    if (windowId !== null) {
-      await kittenRemote(["close-window", "--match", `id:${windowId}`]);
-    }
+    if (windowId === null) return false;
+    return (await kittenRemote(["close-window", "--match", `id:${windowId}`])) !== null;
   },
 
   async createSession(command: string, opts: CreateSessionOpts): Promise<void> {

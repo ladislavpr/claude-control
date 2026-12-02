@@ -25,8 +25,11 @@ export interface TerminalAdapter {
   /** Open a new terminal tab/window and run a command. */
   createSession(command: string, opts: CreateSessionOpts): Promise<void>;
 
-  /** Close the terminal tab/pane containing this session. Optional — not all terminals support it. */
-  closeSession?(info: TerminalInfo): Promise<void>;
+  /**
+   * Close the terminal tab/pane containing this session. Optional — not all terminals support it.
+   * Returns false when it found nothing to close (an adapter that cannot tell returns nothing).
+   */
+  closeSession?(info: TerminalInfo): Promise<boolean | void>;
 
   /**
    * Bring the window/tab containing this session to the front without activating the terminal

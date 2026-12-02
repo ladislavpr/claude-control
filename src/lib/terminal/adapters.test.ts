@@ -532,7 +532,21 @@ describe("closeSession", () => {
     const script = (call![1] as string[])[1];
     expect(script).toContain('tell application "Terminal"');
     expect(script).toContain("/dev/ttys007");
-    expect(script).toContain('keystroke "w" using command down');
+    // cmd-W goes to whatever is in front: it comes only after every way out on a miss.
+    const keystroke = script.indexOf('keystroke "w" using command down');
+    expect(keystroke).toBeGreaterThan(script.lastIndexOf('return "notfound"'));
+    expect(script.indexOf("if not found then")).toBeLessThan(script.indexOf("activate"));
+    expect(script.indexOf("frontmost of process")).toBeLessThan(keystroke);
+    expect(script.indexOf("tty of selected tab of front window")).toBeLessThan(keystroke);
+  });
+
+  it("sends Terminal.app nothing when the tab is not found", async () => {
+    mockExec((bin) => (bin === "osascript" ? "notfound\n" : null));
+    const { closeSession } = await import("./adapters");
+
+    expect(await closeSession({ ...baseInfo, app: "terminal-app", appName: "Terminal", processName: "Terminal" })).toBe(
+      false,
+    );
   });
 
   it("closes the kitty window matching the pid", async () => {

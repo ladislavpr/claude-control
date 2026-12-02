@@ -6,7 +6,7 @@ import { promisify } from "util";
 import { closeBrowserTab, closeGitGuiTab } from "@/lib/close-tabs";
 import { BROWSER_OPTIONS, GIT_GUI_OPTIONS, loadConfig } from "@/lib/config";
 import { killClaudeProcess } from "@/lib/process-utils";
-import { buildProcessTree, closeSession, detectAllTmuxPanes, detectTerminal, TerminalInfo } from "@/lib/terminal";
+import { closeSessionTerminal, findSessionTerminal, type SessionTerminal } from "@/lib/session-terminal";
 
 const execFileAsync = promisify(execFile);
 
@@ -95,11 +95,10 @@ export async function POST(request: Request) {
 
     // Resolve the terminal tab before killing the process — detection needs
     // the live PID to find its TTY
-    let terminalInfo: TerminalInfo | null = null;
+    let terminal: SessionTerminal | null = null;
     if (config.cleanupCloseTabs && pid) {
       try {
-        const [tree, panes] = await Promise.all([buildProcessTree(), detectAllTmuxPanes()]);
-        terminalInfo = await detectTerminal(pid, tree, panes);
+        terminal = await findSessionTerminal(pid);
       } catch {
         // Can't resolve the terminal — skip tab cleanup for it
       }
@@ -139,7 +138,7 @@ export async function POST(request: Request) {
       const gitGui = GIT_GUI_OPTIONS.find((g) => g.id === config.gitGui);
       const browser = BROWSER_OPTIONS.find((b) => b.id === config.browser);
       await Promise.all([
-        terminalInfo ? closeSession(terminalInfo).catch(() => {}) : Promise.resolve(),
+        terminal ? closeSessionTerminal(terminal).catch(() => false) : Promise.resolve(),
         gitGui?.appName ? closeGitGuiTab(gitGui.appName, basename(workingDirectory)) : Promise.resolve(),
         prUrl && browser ? closeBrowserTab(browser.appName, prUrl) : Promise.resolve(),
       ]);

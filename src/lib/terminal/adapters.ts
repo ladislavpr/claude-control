@@ -77,17 +77,23 @@ export function raiseSession(info: TerminalInfo): Promise<void> {
   });
 }
 
-export async function closeSession(info: TerminalInfo): Promise<void> {
-  // tmux: kill the pane — the terminal tab hosts the tmux client, which may
-  // still show other windows/panes, so leave it alone
-  if (info.inTmux && info.tmux) {
-    await execFileAsync(getTmuxBin(), ["kill-pane", "-t", info.tmux.paneId], { timeout: PROCESS_TIMEOUT_MS });
-    return;
-  }
+/**
+ * Close the session's terminal tab (in tmux, its pane). False when the terminal cannot close tabs
+ * or found none. It reorders windows too (Terminal.app selects the tab), so it waits its turn.
+ */
+export function closeSession(info: TerminalInfo): Promise<boolean> {
+  return oneAtATime(async () => {
+    // tmux: kill the pane — the terminal tab hosts the tmux client, which may
+    // still show other windows/panes, so leave it alone
+    if (info.inTmux && info.tmux) {
+      await execFileAsync(getTmuxBin(), ["kill-pane", "-t", info.tmux.paneId], { timeout: PROCESS_TIMEOUT_MS });
+      return true;
+    }
 
-  const adapter = getAdapter(info.app);
-  if (!adapter?.closeSession) return; // Terminal doesn't support closing tabs
-  await adapter.closeSession(info);
+    const adapter = getAdapter(info.app);
+    if (!adapter?.closeSession) return false; // Terminal doesn't support closing tabs
+    return (await adapter.closeSession(info)) !== false;
+  });
 }
 
 export async function sendText(info: TerminalInfo, text: string): Promise<void> {
