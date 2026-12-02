@@ -22,7 +22,7 @@ export function CloseSessionButton({
       type="button"
       aria-label={asked ? "Confirm close" : "Close session"}
       onClick={asked ? onConfirm : onAsk}
-      className={`has-tooltip inline-flex items-center justify-center gap-1 h-[22px] rounded-full text-[10px] font-semibold uppercase tracking-wider transition-all duration-150 ${
+      className={`has-tooltip cursor-pointer inline-flex items-center justify-center gap-1 h-[22px] rounded-full text-[10px] font-semibold uppercase tracking-wider transition-all duration-150 ${
         asked
           ? "px-2.5 text-red-300 bg-red-500/15 hover:bg-red-500/25"
           : "w-[22px] text-zinc-600 bg-white/4 hover:text-red-300 hover:bg-red-500/12"
