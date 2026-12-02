@@ -29,6 +29,7 @@ const pr = (overrides: Partial<PrStatus> = {}): PrStatus => ({
   commentCount: 0,
   headOid: "abc123",
   autoMerge: false,
+  inMergeQueue: false,
   ...overrides,
 });
 const items = (...statuses: PrStatus[]) =>
@@ -73,9 +74,14 @@ describe("changesTip", () => {
 });
 
 describe("prFixItems", () => {
-  it("lists nothing for a healthy, merged or closed PR", () => {
+  it("lists nothing for a healthy, merged, closed or queued PR", () => {
     expect(
-      items(pr(), pr({ state: "MERGED", checks: "failing" }), pr({ state: "CLOSED", unresolvedThreads: 2 })),
+      items(
+        pr(),
+        pr({ state: "MERGED", checks: "failing" }),
+        pr({ state: "CLOSED", unresolvedThreads: 2 }),
+        pr({ inMergeQueue: true, mergeStateStatus: "BEHIND", checks: "failing" }),
+      ),
     ).toEqual([]);
   });
 
@@ -123,8 +129,9 @@ describe("isReadyToMerge", () => {
     expect(isReadyToMerge(pr({ unresolvedThreads: 1 }))).toBe(false);
   });
 
-  it("is false once auto-merge is set: GitHub merges it on its own", () => {
+  it("is false once auto-merge is set or the PR is queued: GitHub merges it on its own", () => {
     expect(isReadyToMerge(pr({ autoMerge: true }))).toBe(false);
+    expect(isReadyToMerge(pr({ inMergeQueue: true }))).toBe(false);
   });
 });
 

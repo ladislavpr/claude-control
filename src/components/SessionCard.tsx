@@ -2,6 +2,7 @@
 
 import { Fragment, useState } from "react";
 import { useSettings } from "@/hooks/useSettings";
+import { splitCardPrs } from "@/lib/card-prs";
 import { canTakePrompt, isReadyToMerge } from "@/lib/next-actions";
 import { ClaudeSession, PrStatus, SessionStatus, SummaryResult } from "@/lib/types";
 import { CommitChip } from "./CommitChip";
@@ -104,6 +105,8 @@ export function SessionCard({
   const canSend = canTakePrompt(session.pid, displayStatus);
   const changesIn = (path: string) => session.uncommitted.find((c) => c.path === path);
   const ownRepoChanges = session.uncommitted.find((c) => !session.otherRepos.some((r) => r.path === c.path));
+  // Every open PR gets a badge; older merged or closed ones fold into one chip.
+  const { shown: shownPrs, hidden: hiddenPrs } = splitCardPrs(prs);
 
   const canCleanup =
     session.isWorktree && (displayStatus === "idle" || displayStatus === "waiting" || displayStatus === "finished");
@@ -235,7 +238,7 @@ export function SessionCard({
               {session.git && (
                 <GitSummary git={session.git} changes={ownRepoChanges} pid={session.pid} canSend={canSend} />
               )}
-              {prs.map(({ url, status }) => (
+              {shownPrs.map(({ url, status }) => (
                 <Fragment key={url}>
                   <PrStatusBadge pr={status} label={prLabel(url)} />
                   {isReadyToMerge(status) && (
@@ -243,6 +246,16 @@ export function SessionCard({
                   )}
                 </Fragment>
               ))}
+              {hiddenPrs.length > 0 && (
+                <span
+                  className="has-tooltip px-1.5 py-1 rounded-md border border-white/8 bg-white/3 text-[10px] text-zinc-500 font-mono"
+                  data-tip={hiddenPrs
+                    .map(({ url, status }) => `${prLabel(url)} ${status.state === "MERGED" ? "merged" : "closed"}`)
+                    .join(" · ")}
+                >
+                  +{hiddenPrs.length} {hiddenPrs.every((p) => p.status.state === "MERGED") ? "merged" : "done"}
+                </span>
+              )}
               <FixPrButton prs={prs} pid={session.pid} canSend={canSend} />
             </div>
           )}

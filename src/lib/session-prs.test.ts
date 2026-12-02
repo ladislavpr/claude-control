@@ -83,7 +83,7 @@ describe("resolveSessionPrs", () => {
     ]);
   });
 
-  it("keeps at most 4 repos and 3 PRs", async () => {
+  it("keeps at most 4 repos, with a PR each", async () => {
     const result = await resolveSessionPrs(
       {
         dirs: dirs("/repos/r1", "/repos/r2", "/repos/r3", "/repos/r4", "/repos/r5"),
@@ -95,7 +95,14 @@ describe("resolveSessionPrs", () => {
     );
 
     expect(result.otherRepos.map((r) => r.name)).toEqual(["r1", "r2", "r3", "r4"]);
-    expect(result.prUrls).toHaveLength(3);
+    expect(result.prUrls).toHaveLength(4);
+  });
+
+  it("keeps every PR the session opened, up to 12, newest first", async () => {
+    const created = Array.from({ length: 15 }, (_, i) => `https://github.com/acme/c/pull/${i + 1}`);
+    const result = await resolveSessionPrs({ dirs: [], editedFiles: [], createdPrUrls: created }, CWD, null);
+
+    expect(result.prUrls).toEqual(created.slice(0, 12));
   });
 });
 

@@ -21,6 +21,8 @@ function checksTooltip(pr: PrStatus): string {
   if (pr.mergeStateStatus === "BEHIND") parts.push("Behind base branch");
   if (pr.mergeable === "CONFLICTING") parts.push("Has conflicts");
   if (pr.mergeStateStatus === "BLOCKED") parts.push("Merge blocked");
+  if (pr.inMergeQueue) parts.unshift("In the merge queue");
+  else if (pr.autoMerge) parts.unshift("Auto-merge on: GitHub merges it once it can");
 
   if (pr.state === "MERGED") return "PR merged";
   if (pr.state === "CLOSED") return "PR closed";
@@ -103,6 +105,18 @@ export function PrStatusBadge({ pr, label }: { pr: PrStatus; label?: string }) {
   }
 
   const items: React.ReactNode[] = [];
+
+  // On its way in: GitHub merges it on its own (see checksTooltip)
+  if (pr.inMergeQueue || pr.autoMerge) {
+    items.push(
+      <span key="queue" className="inline-flex items-center gap-1 text-sky-400">
+        <svg className="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={2}>
+          <path strokeLinecap="round" strokeLinejoin="round" d="M12 6v6h4.5m4.5 0a9 9 0 11-18 0 9 9 0 0118 0z" />
+        </svg>
+        <span className="font-medium">{pr.inMergeQueue ? "Queued" : "Auto-merge"}</span>
+      </span>,
+    );
+  }
 
   // CI checks
   if (pr.checksDetail && pr.checks !== "none") {

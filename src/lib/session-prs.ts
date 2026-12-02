@@ -4,7 +4,8 @@ import type { SessionWork } from "./session-work";
 import type { RepoRef } from "./types";
 
 const MAX_REPOS = 4;
-const MAX_PRS = 3;
+/** A sanity bound: every PR costs two `gh` calls per status poll (merged and closed ones less often). */
+const MAX_PRS = 12;
 /** Branches that are never a pull request's head. */
 const BASE_BRANCHES = new Set(["main", "master", "HEAD", "develop", "development"]);
 /** Where a branch without a PR is compared to, in order: the remote's default branch first. */

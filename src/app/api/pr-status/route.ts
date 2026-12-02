@@ -1,13 +1,16 @@
 import { execFile } from "child_process";
 import { NextResponse } from "next/server";
 import { promisify } from "util";
+import { createLimiter } from "@/lib/claude-cli";
+import { type CachedPrStatus, isFresh, KEEP_MS } from "@/lib/pr-status-cache";
 import { PrChecks, PrStatus } from "@/lib/types";
 
 const execFileAsync = promisify(execFile);
 
-// Cache: prUrl → { data, timestamp }
-const cache = new Map<string, { data: PrStatus; ts: number }>();
-const CACHE_TTL_MS = 30_000;
+/** PR URL → its latest status read from GitHub. */
+const cache = new Map<string, CachedPrStatus>();
+/** PRs whose status is read at once (two `gh` calls each): one session can list a dozen. */
+const withSlot = createLimiter(6);
 
 function parsePrNumber(prUrl: string): { owner: string; repo: string; number: number } | null {
   const match = prUrl.match(/github\.com\/([^/]+)\/([^/]+)\/pull\/(\d+)/);
@@ -15,42 +18,43 @@ function parsePrNumber(prUrl: string): { owner: string; repo: string; number: nu
   return { owner: match[1], repo: match[2], number: parseInt(match[3]) };
 }
 
+/**
+ * What `gh pr view` does not report: review threads, comments and the merge queue. Throws when
+ * GitHub cannot tell: zero unresolved threads must not make a PR look ready to merge.
+ */
 async function fetchReviewThreads(
   prUrl: string,
   cwd: string,
-): Promise<{ unresolvedThreads: number; commentCount: number }> {
+): Promise<{ unresolvedThreads: number; commentCount: number; inMergeQueue: boolean }> {
   const parsed = parsePrNumber(prUrl);
-  if (!parsed) return { unresolvedThreads: 0, commentCount: 0 };
+  if (!parsed) return { unresolvedThreads: 0, commentCount: 0, inMergeQueue: false };
 
-  try {
-    const query = `query {
-      repository(owner: "${parsed.owner}", name: "${parsed.repo}") {
-        pullRequest(number: ${parsed.number}) {
-          reviewThreads(first: 100) {
-            nodes { isResolved }
-          }
-          comments { totalCount }
+  const query = `query {
+    repository(owner: "${parsed.owner}", name: "${parsed.repo}") {
+      pullRequest(number: ${parsed.number}) {
+        reviewThreads(first: 100) {
+          nodes { isResolved }
         }
+        comments { totalCount }
+        isInMergeQueue
       }
-    }`;
+    }
+  }`;
 
-    const { stdout } = await execFileAsync("gh", ["api", "graphql", "-f", `query=${query}`], {
-      cwd,
-      timeout: 10000,
-    });
+  const { stdout } = await execFileAsync("gh", ["api", "graphql", "-f", `query=${query}`], {
+    cwd,
+    timeout: 10000,
+  });
 
-    const data = JSON.parse(stdout.trim());
-    const pr = data?.data?.repository?.pullRequest;
-    if (!pr) return { unresolvedThreads: 0, commentCount: 0 };
+  const data = JSON.parse(stdout.trim());
+  const pr = data?.data?.repository?.pullRequest;
+  if (!pr) throw new Error(`No pull request data for ${prUrl}`);
 
-    const threads = pr.reviewThreads?.nodes ?? [];
-    const unresolvedThreads = threads.filter((t: { isResolved: boolean }) => !t.isResolved).length;
-    const commentCount = pr.comments?.totalCount ?? 0;
+  const threads = pr.reviewThreads?.nodes ?? [];
+  const unresolvedThreads = threads.filter((t: { isResolved: boolean }) => !t.isResolved).length;
+  const commentCount = pr.comments?.totalCount ?? 0;
 
-    return { unresolvedThreads, commentCount };
-  } catch {
-    return { unresolvedThreads: 0, commentCount: 0 };
-  }
+  return { unresolvedThreads, commentCount, inMergeQueue: !!pr.isInMergeQueue };
 }
 
 async function fetchPrStatus(prUrl: string, cwd: string): Promise<PrStatus | null> {
@@ -124,6 +128,7 @@ async function fetchPrStatus(prUrl: string, cwd: string): Promise<PrStatus | nul
       commentCount: threadResult.commentCount,
       headOid: data.headRefOid || null,
       autoMerge: !!data.autoMergeRequest,
+      inMergeQueue: threadResult.inMergeQueue,
     };
   } catch {
     return null;
@@ -133,7 +138,7 @@ async function fetchPrStatus(prUrl: string, cwd: string): Promise<PrStatus | nul
 export async function POST(request: Request) {
   try {
     const body = await request.json();
-    const { prUrls, cwds } = body as { prUrls: string[]; cwds: string[] };
+    const { prUrls, cwds, activity } = body as { prUrls: string[]; cwds: string[]; activity?: unknown[] };
 
     if (!prUrls || !Array.isArray(prUrls)) {
       return NextResponse.json({ error: "Missing prUrls array" }, { status: 400 });
@@ -141,23 +146,25 @@ export async function POST(request: Request) {
 
     const now = Date.now();
     for (const [key, entry] of cache) {
-      if (now - entry.ts > CACHE_TTL_MS) cache.delete(key);
+      if (now - entry.ts > KEEP_MS) cache.delete(key);
     }
     const results: Record<string, PrStatus | null> = {};
 
     const fetches = prUrls.map(async (url, i) => {
+      const sessionActivity = typeof activity?.[i] === "number" ? activity[i] : 0;
       const cached = cache.get(url);
-      if (cached && now - cached.ts < CACHE_TTL_MS) {
+      if (cached && isFresh(cached, now, sessionActivity)) {
         results[url] = cached.data;
         return;
       }
 
       const cwd = cwds?.[i] || process.cwd();
-      const status = await fetchPrStatus(url, cwd);
+      const status = await withSlot(() => fetchPrStatus(url, cwd));
       if (status) {
-        cache.set(url, { data: status, ts: now });
+        cache.set(url, { data: status, ts: now, activity: sessionActivity });
       }
-      results[url] = status;
+      // GitHub could not be read this time: the last status stands in rather than no badge.
+      results[url] = status ?? cached?.data ?? null;
     });
 
     await Promise.all(fetches);

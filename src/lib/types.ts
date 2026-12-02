@@ -112,6 +112,8 @@ export interface PrStatus {
   headOid: string | null;
   /** Auto-merge is enabled: GitHub merges the PR on its own once it can. */
   autoMerge: boolean;
+  /** The PR waits in the base branch's merge queue. */
+  inMergeQueue: boolean;
 }
 
 export interface SessionDetail extends ClaudeSession {
